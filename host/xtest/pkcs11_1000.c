@@ -8093,6 +8093,8 @@ ADBG_CASE_DEFINE(pkcs11, 1024, xtest_pkcs11_test_1024,
 	.ph_flag = _flag, \
 	.context = _vect ## _context, \
 	.context_len = ARRAY_SIZE(_vect ##_context), \
+	.signature = _vect ##_out, \
+	.signature_len = ARRAY_SIZE(_vect ##_out), \
 	}
 
 #define CKTEST_EDDSA_TEST(_ec_params, _vect, _flag) { \
@@ -8105,6 +8107,8 @@ ADBG_CASE_DEFINE(pkcs11, 1024, xtest_pkcs11_test_1024,
 	.public = _vect ##_public, \
 	.public_len = ARRAY_SIZE(_vect ##_public), \
 	.ph_flag = _flag, \
+	.signature = _vect ##_out, \
+	.signature_len = ARRAY_SIZE(_vect ##_out), \
 	}
 
 #define CKTEST_EDDSA_KEY_GEN_TEST(_ec_params, _msg, _context, _flag) { \
@@ -8128,6 +8132,8 @@ struct eddsa_test {
 	const bool ph_flag;
 	const uint8_t *context;
 	size_t context_len;
+	const uint8_t *signature;
+	size_t signature_len;
 };
 
 static CK_BYTE ed25519_params[] = {
@@ -8286,9 +8292,21 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 		if (!ADBG_EXPECT_CK_OK(c, rv))
 			goto err_destroy_keys;
 
-		/* Check size of the signature */
-		if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, sign_len, ==, 64))
-			goto err_destroy_keys;
+		/*
+		 * Check produced signature if there is a reference, otherwise
+		 * (key generation cases) check only the signature size.
+		 */
+		if (test->signature_len) {
+			if (!ADBG_EXPECT_BUFFER(c, test->signature,
+						test->signature_len,
+						sign, sign_len)) {
+				goto err_destroy_keys;
+			}
+		} else {
+			if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, sign_len, ==, 64)) {
+				goto err_destroy_keys;
+			}
+		}
 
 		rv = C_VerifyInit(session, &sign_mechanism, public_key);
 		if (!ADBG_EXPECT_CK_OK(c, rv))
