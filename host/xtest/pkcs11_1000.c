@@ -8081,7 +8081,8 @@ close_lib:
 ADBG_CASE_DEFINE(pkcs11, 1024, xtest_pkcs11_test_1024,
 		 "PKCS11: X509 Certificate operations");
 
-#define CKTEST_EDDSA_CTX_TEST(_ec_params, _vect, _flag) { \
+#define CKTEST_EDDSA_CTX_TEST(_descr, _ec_params, _vect, _flag) { \
+	.descr = _descr, \
 	.ec_params = _ec_params, \
 	.ec_params_len = ARRAY_SIZE(_ec_params), \
 	.message = _vect ##_ptx, \
@@ -8097,7 +8098,8 @@ ADBG_CASE_DEFINE(pkcs11, 1024, xtest_pkcs11_test_1024,
 	.signature_len = ARRAY_SIZE(_vect ##_out), \
 	}
 
-#define CKTEST_EDDSA_TEST(_ec_params, _vect, _flag) { \
+#define CKTEST_EDDSA_TEST(_descr, _ec_params, _vect, _flag) { \
+	.descr = _descr, \
 	.ec_params = _ec_params, \
 	.ec_params_len = ARRAY_SIZE(_ec_params), \
 	.message = _vect ##_ptx, \
@@ -8111,7 +8113,8 @@ ADBG_CASE_DEFINE(pkcs11, 1024, xtest_pkcs11_test_1024,
 	.signature_len = ARRAY_SIZE(_vect ##_out), \
 	}
 
-#define CKTEST_EDDSA_KEY_GEN_TEST(_ec_params, _msg, _context, _flag) { \
+#define CKTEST_EDDSA_KEY_GEN_TEST(_descr, _ec_params, _msg, _context, _flag) { \
+	.descr = _descr, \
 	.ec_params = _ec_params, \
 	.ec_params_len = ARRAY_SIZE(_ec_params), \
 	.message = (const uint8_t *)_msg, \
@@ -8121,6 +8124,7 @@ ADBG_CASE_DEFINE(pkcs11, 1024, xtest_pkcs11_test_1024,
 	} \
 
 struct eddsa_test {
+	const char *descr;
 	CK_BYTE *ec_params;
 	size_t ec_params_len;
 	const uint8_t *message;
@@ -8142,16 +8146,22 @@ static CK_BYTE ed25519_params[] = {
 };
 
 static struct eddsa_test eddsa_sign_tests[] = {
-	CKTEST_EDDSA_KEY_GEN_TEST(ed25519_params,
+	CKTEST_EDDSA_KEY_GEN_TEST("EdDSA, generated Ed25519 key",
+				  ed25519_params,
 				  "Ed25519 test message", "", 0),
-	CKTEST_EDDSA_KEY_GEN_TEST(ed25519_params,
+	CKTEST_EDDSA_KEY_GEN_TEST("EdDSA with context, generated Ed25519 key",
+				  ed25519_params,
 				  "Ed25519ctx test message",
 				  "Ed25519 context", 0),
-	CKTEST_EDDSA_KEY_GEN_TEST(ed25519_params,
+	CKTEST_EDDSA_KEY_GEN_TEST("EdDSA pre-hashed, generated Ed25519 key",
+				  ed25519_params,
 				  "Ed25519ph test message", "", 1),
-	CKTEST_EDDSA_TEST(ed25519_params, ed25519_rfc_8032_7_1, 0),
-	CKTEST_EDDSA_CTX_TEST(ed25519_params, ed25519ctx_rfc_8032_7_2, 0),
-	CKTEST_EDDSA_TEST(ed25519_params, ed25519ph_rfc_8032_7_3, 1),
+	CKTEST_EDDSA_TEST("EdDSA, imported Ed25519 key", ed25519_params,
+			  ed25519_rfc_8032_7_1, 0),
+	CKTEST_EDDSA_CTX_TEST("EdDSA with context, imported Ed25519 key",
+			      ed25519_params, ed25519ctx_rfc_8032_7_2, 0),
+	CKTEST_EDDSA_TEST("EdDSA pre-hashed, imported Ed25519 key",
+			  ed25519_params, ed25519ph_rfc_8032_7_3, 1),
 };
 
 static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
@@ -8215,6 +8225,8 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 
 	for (i = 0; i < ARRAY_SIZE(eddsa_sign_tests); i++) {
 		test = &eddsa_sign_tests[i];
+
+		Do_ADBG_BeginSubCase(c, "%s", test->descr);
 
 		eddsa_params.phFlag = test->ph_flag;
 		eddsa_params.pContextData = (uint8_t *)test->context;
@@ -8321,7 +8333,10 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 
 		if (!ADBG_EXPECT_CK_OK(c, rv))
 			goto err_close_sess;
+
+		Do_ADBG_EndSubCase(c, NULL);
 	}
+
 
 	ADBG_EXPECT_CK_OK(c, C_CloseSession(session));
 	ADBG_EXPECT_CK_OK(c, close_lib());
@@ -8332,6 +8347,7 @@ err_destroy_keys:
 	C_DestroyObject(session, public_key);
 err_close_sess:
 	C_CloseSession(session);
+	Do_ADBG_EndSubCase(c, NULL);
 err_close_lib:
 	close_lib();
 }
