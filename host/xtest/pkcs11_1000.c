@@ -14,9 +14,11 @@
 #include <openssl/x509.h>
 #endif
 #include <pkcs11.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <utee_defines.h>
 #include <util.h>
 
@@ -10784,3 +10786,202 @@ out_unsetenv:
 
 ADBG_CASE_DEFINE(pkcs11, 1034, xtest_pkcs11_test_1034,
 		 "PKCS11: Context authentication with ACL identity");
+
+#define RSA_OUTPUT_RACE_SIZE 1024
+#define RSA_AES_WRAP_RACE_KEY_SIZE 512
+#define RSA_OUTPUT_RACE_MARKER_SIZE 16
+
+struct rsa_output_race {
+	uint8_t *output;
+	const uint8_t *marker;
+	size_t marker_offset;
+	uint64_t snapshots;
+	uint64_t hits;
+	pthread_barrier_t ready;
+	bool stop;
+};
+
+static void *rsa_output_snapshot(void *arg)
+{
+	struct rsa_output_race *ctx = arg;
+	const uint8_t *marker_output = ctx->output + ctx->marker_offset;
+	uint8_t snapshot[RSA_OUTPUT_RACE_MARKER_SIZE] = { };
+
+	/*
+	 * Use __ATOMIC_ACQUIRE to ensure loop exit follows the crypto
+	 * call once the observer sees the stop signal.
+	 */
+	while (!__atomic_load_n(&ctx->stop, __ATOMIC_ACQUIRE)) {
+		/*
+		 * Use __ATOMIC_RELAXED to read output bytes while the TA may
+		 * write them, without ordering reads against other accesses.
+		 */
+		for (size_t n = 0; n < sizeof(snapshot); n++)
+			snapshot[n] = __atomic_load_n(&marker_output[n],
+						      __ATOMIC_RELAXED);
+
+		ctx->snapshots++;
+		if (!memcmp(snapshot, ctx->marker, sizeof(snapshot)))
+			ctx->hits++;
+		if (ctx->snapshots == 1)
+			xtest_barrier_wait(&ctx->ready);
+	}
+
+	return NULL;
+}
+
+static uint8_t *rsa_race_alloc_output(ADBG_Case_t *c)
+{
+	TEEC_SharedMemory shm = {
+		.size = RSA_OUTPUT_RACE_SIZE,
+		.flags = TEEC_MEM_OUTPUT,
+	};
+	TEEC_Context ctx = { };
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	uint8_t *output = NULL;
+	bool direct = false;
+	int rc = 0;
+
+	rc = posix_memalign((void **)&output, sysconf(_SC_PAGESIZE), shm.size);
+	if (!ADBG_EXPECT(c, 0, rc))
+		return NULL;
+	memset(output, 0, shm.size);
+
+	res = TEEC_InitializeContext(NULL, &ctx);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		goto out;
+	shm.buffer = output;
+	res = TEEC_RegisterSharedMemory(&ctx, &shm);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res)) {
+		TEEC_FinalizeContext(&ctx);
+		goto out;
+	}
+	direct = !shm.imp.shadow_buffer;
+	TEEC_ReleaseSharedMemory(&shm);
+	TEEC_FinalizeContext(&ctx);
+	if (!direct) {
+		Do_ADBG_Log("PKCS11 output race skipped: shadow buffer in use");
+		goto out;
+	}
+
+	return output;
+out:
+	free(output);
+	return NULL;
+}
+
+static void xtest_pkcs11_test_1035(ADBG_Case_t *c)
+{
+	static const uint8_t key_value[RSA_AES_WRAP_RACE_KEY_SIZE] = {
+		[RSA_AES_WRAP_RACE_KEY_SIZE -
+		 RSA_OUTPUT_RACE_MARKER_SIZE] =
+		0x7e, 0x91, 0x15, 0x5a, 0x43, 0xd6, 0x29, 0xb8,
+		0x04, 0xf3, 0x6c, 0xa1, 0x5d, 0xe2, 0x70, 0x9b,
+	};
+	CK_ATTRIBUTE wrapping_key_template[] = {
+		{ CKA_CLASS, &(CK_OBJECT_CLASS) { CKO_PUBLIC_KEY },
+		  sizeof(CK_OBJECT_CLASS) },
+		{ CKA_KEY_TYPE, &(CK_KEY_TYPE) { CKK_RSA },
+		  sizeof(CK_KEY_TYPE) },
+		{ CKA_WRAP, &(CK_BBOOL) { CK_TRUE }, sizeof(CK_BBOOL) },
+		{ CKA_MODULUS, (void *)ac_rsassa_vect2_modulus,
+		  sizeof(ac_rsassa_vect2_modulus) },
+		{ CKA_PUBLIC_EXPONENT, (void *)ac_rsassa_vect2_pub_exp,
+		  sizeof(ac_rsassa_vect2_pub_exp) },
+	};
+	CK_ATTRIBUTE target_key_template[] = {
+		{ CKA_CLASS, &(CK_OBJECT_CLASS) { CKO_SECRET_KEY },
+		  sizeof(CK_OBJECT_CLASS) },
+		{ CKA_KEY_TYPE, &(CK_KEY_TYPE) { CKK_GENERIC_SECRET },
+		  sizeof(CK_KEY_TYPE) },
+		{ CKA_VALUE, (void *)key_value, sizeof(key_value) },
+		{ CKA_EXTRACTABLE, &(CK_BBOOL) { CK_TRUE }, sizeof(CK_BBOOL) },
+		{ CKA_SENSITIVE, &(CK_BBOOL) { CK_TRUE }, sizeof(CK_BBOOL) },
+	};
+	CK_RSA_PKCS_OAEP_PARAMS oaep_params = {
+		CKM_SHA256, CKG_MGF1_SHA256, CKZ_DATA_SPECIFIED, NULL, 0,
+	};
+	CK_RSA_AES_KEY_WRAP_PARAMS rsa_aes_params = { 256, &oaep_params };
+	CK_MECHANISM mechanism = {
+		CKM_RSA_AES_KEY_WRAP, &rsa_aes_params, sizeof(rsa_aes_params),
+	};
+	struct rsa_output_race race = {
+		.marker = key_value + sizeof(key_value) -
+			  RSA_OUTPUT_RACE_MARKER_SIZE,
+		.marker_offset = sizeof(ac_rsassa_vect2_modulus) + 8 +
+				 sizeof(key_value) -
+				 RSA_OUTPUT_RACE_MARKER_SIZE,
+	};
+	CK_OBJECT_HANDLE wrapping_key = CK_INVALID_HANDLE;
+	CK_OBJECT_HANDLE target_key = CK_INVALID_HANDLE;
+	CK_SESSION_HANDLE session = CK_INVALID_HANDLE;
+	CK_SLOT_ID slot = 0;
+	CK_ULONG wrapped_len = 0;
+	CK_RV rv = CKR_GENERAL_ERROR;
+	pthread_t thread = { };
+	uint8_t *output = NULL;
+	int rc = 0;
+
+	rv = init_lib_and_find_token_slot(&slot, PIN_AUTH);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		return;
+
+	rv = C_OpenSession(slot, CKF_SERIAL_SESSION | CKF_RW_SESSION,
+			   NULL, 0, &session);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto close_lib;
+
+	rv = C_CreateObject(session, wrapping_key_template,
+			    ARRAY_SIZE(wrapping_key_template), &wrapping_key);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto close_session;
+
+	rv = C_CreateObject(session, target_key_template,
+			    ARRAY_SIZE(target_key_template), &target_key);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto close_session;
+
+	output = rsa_race_alloc_output(c);
+	if (!output)
+		goto close_session;
+	race.output = output;
+
+	xtest_barrier_init(&race.ready, 2);
+	rc = pthread_create(&thread, NULL, rsa_output_snapshot, &race);
+	if (!ADBG_EXPECT(c, 0, rc))
+		goto destroy_barrier;
+
+	/* Wait for the observer thread to start sampling. */
+	xtest_barrier_wait(&race.ready);
+
+	wrapped_len = RSA_OUTPUT_RACE_SIZE;
+	rv = C_WrapKey(session, &mechanism, wrapping_key, target_key,
+		       output, &wrapped_len);
+
+	/*
+	 * Use __ATOMIC_RELEASE to ensure the crypto call has returned
+	 * before publishing the stop flag.
+	 */
+	__atomic_store_n(&race.stop, true, __ATOMIC_RELEASE);
+	pthread_join(thread, NULL);
+	Do_ADBG_Log("PKCS11 RSA-AES race: %" PRIu64
+		    " snapshots, %" PRIu64 " key hits",
+		    race.snapshots, race.hits);
+	ADBG_EXPECT_CK_OK(c, rv);
+	ADBG_EXPECT_TRUE(c, race.hits == 0);
+
+destroy_barrier:
+	xtest_barrier_destroy(&race.ready);
+	free(output);
+close_session:
+	if (target_key != CK_INVALID_HANDLE)
+		ADBG_EXPECT_CK_OK(c, C_DestroyObject(session, target_key));
+	if (wrapping_key != CK_INVALID_HANDLE)
+		ADBG_EXPECT_CK_OK(c, C_DestroyObject(session, wrapping_key));
+	ADBG_EXPECT_CK_OK(c, C_CloseSession(session));
+close_lib:
+	ADBG_EXPECT_CK_OK(c, close_lib());
+}
+
+ADBG_CASE_DEFINE(pkcs11, 1035, xtest_pkcs11_test_1035,
+		 "PKCS11: RSA-AES wrap output race");
