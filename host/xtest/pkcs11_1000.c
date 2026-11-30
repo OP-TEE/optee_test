@@ -726,6 +726,39 @@ static CK_RV init_user_test_token_pin_auth(CK_SLOT_ID slot)
 }
 
 #ifdef OPENSSL_FOUND
+/*
+ * User PIN not yet set: C_Login() as user reports it, C_SetPIN() refuses
+ * the old PIN, as no PIN can match one never set
+ */
+static CK_RV test_user_pin_not_initialized(ADBG_Case_t *c, CK_SLOT_ID slot)
+{
+	CK_FLAGS session_flags = CKF_SERIAL_SESSION | CKF_RW_SESSION;
+	CK_SESSION_HANDLE session = CK_INVALID_HANDLE;
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	rv = C_OpenSession(slot, session_flags, NULL, 0, &session);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		return rv;
+
+	rv = C_Login(session, CKU_USER, test_token_user_pin,
+		     sizeof(test_token_user_pin));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_USER_PIN_NOT_INITIALIZED, rv))
+		goto out;
+
+	rv = C_SetPIN(session, test_token_user_pin,
+		      sizeof(test_token_user_pin), test_token_user_pin,
+		      sizeof(test_token_user_pin));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_PIN_INCORRECT, rv))
+		goto out;
+
+	rv = CKR_OK;
+out:
+	if (rv != CKR_OK)
+		rv = CKR_GENERAL_ERROR;
+	C_CloseSession(session);
+	return rv;
+}
+
 static CK_RV test_already_initialized_token(ADBG_Case_t *c, CK_SLOT_ID slot)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -788,6 +821,10 @@ static CK_RV test_already_initialized_token(ADBG_Case_t *c, CK_SLOT_ID slot)
 		rv = CKR_GENERAL_ERROR;
 		goto out;
 	}
+
+	rv = test_user_pin_not_initialized(c, slot);
+	if (rv != CKR_OK)
+		goto out;
 
 	rv = init_user_test_token_pin_auth(slot);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
