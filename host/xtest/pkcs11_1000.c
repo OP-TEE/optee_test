@@ -2730,6 +2730,9 @@ static void xtest_pkcs11_test_1011(ADBG_Case_t *c)
 	CK_ATTRIBUTE get_attr_template[] = {
 		{ CKA_TOKEN, &bToken, sizeof(bToken) },
 	};
+	CK_OBJECT_CLASS other_classes[] = {
+		CKO_HW_FEATURE, CKO_MECHANISM, CKO_VENDOR_DEFINED,
+	};
 
 	for (n = 0; n < ARRAY_SIZE(obj_hdl); n++)
 		obj_hdl[n] = CK_INVALID_HANDLE;
@@ -3005,6 +3008,27 @@ static void xtest_pkcs11_test_1011(ADBG_Case_t *c)
 	ADBG_EXPECT_CK_OK(c, rv);
 
 	logged_in = false;
+
+	Do_ADBG_EndSubCase(c, NULL);
+
+	/*
+	 * Sub test: a class the token does not hold is a search that finds
+	 * nothing, not an error
+	 */
+	Do_ADBG_BeginSubCase(c, "Find objects of classes the token lacks");
+
+	for (n = 0; n < ARRAY_SIZE(other_classes); n++) {
+		CK_ATTRIBUTE find_class[] = {
+			{ CKA_CLASS, &other_classes[n],
+			  sizeof(other_classes[n]) },
+		};
+
+		rv = test_find_objects(c, session, find_class,
+				       ARRAY_SIZE(find_class), obj_found,
+				       ARRAY_SIZE(obj_found), 0);
+		if (!ADBG_EXPECT_CK_OK(c, rv))
+			goto out;
+	}
 
 	Do_ADBG_EndSubCase(c, NULL);
 
