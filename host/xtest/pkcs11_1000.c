@@ -8327,6 +8327,17 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 		if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, sign_len, ==, 64))
 			goto err_destroy_keys;
 
+		/* A signature of the wrong length is refused by its length */
+		rv = C_VerifyInit(session, &sign_mechanism, public_key);
+		if (!ADBG_EXPECT_CK_OK(c, rv))
+			goto err_destroy_keys;
+
+		rv = C_Verify(session, (CK_BYTE_PTR)test->message,
+			      test->message_len,
+			      (CK_BYTE_PTR)sign, sign_len - 1);
+		if (!ADBG_EXPECT_CK_RESULT(c, CKR_SIGNATURE_LEN_RANGE, rv))
+			goto err_destroy_keys;
+
 		rv = C_VerifyInit(session, &sign_mechanism, public_key);
 		if (!ADBG_EXPECT_CK_OK(c, rv))
 			goto err_destroy_keys;
