@@ -2701,6 +2701,114 @@ bail:
 	ADBG_EXPECT_CK_OK(c, rv);
 }
 
+/*
+ * A released object handle is not given out again: after C_DestroyObject()
+ * and for token private objects after C_Logout(), the former handle stays
+ * invalid and the object found again gets a new handle.
+ */
+static void test_handles_not_reused(ADBG_Case_t *c, CK_SLOT_ID slot)
+{
+	CK_FLAGS session_flags = CKF_SERIAL_SESSION | CKF_RW_SESSION;
+	CK_SESSION_HANDLE session = CK_INVALID_HANDLE;
+	CK_OBJECT_HANDLE first = CK_INVALID_HANDLE;
+	CK_OBJECT_HANDLE second = CK_INVALID_HANDLE;
+	CK_OBJECT_HANDLE found = CK_INVALID_HANDLE;
+	const char *label = "Handle reuse";
+	CK_ATTRIBUTE find_template[] = {
+		{ CKA_LABEL, (CK_UTF8CHAR_PTR)label, strlen(label) },
+	};
+	CK_BBOOL token = CK_FALSE;
+	CK_ATTRIBUTE get_template[] = {
+		{ CKA_TOKEN, &token, sizeof(token) },
+	};
+	bool logged_in = false;
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	Do_ADBG_BeginSubCase(c, "Released object handles are not reused");
+
+	rv = C_OpenSession(slot, session_flags, NULL, 0, &session);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	/* Destroyed session object */
+	rv = create_data_object(session, &first, CK_FALSE, CK_FALSE, label);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	rv = C_DestroyObject(session, first);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	rv = create_data_object(session, &second, CK_FALSE, CK_FALSE, label);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	ADBG_EXPECT_COMPARE_UNSIGNED(c, second, !=, first);
+
+	rv = C_GetAttributeValue(session, first, get_template,
+				 ARRAY_SIZE(get_template));
+	ADBG_EXPECT_CK_RESULT(c, CKR_OBJECT_HANDLE_INVALID, rv);
+
+	rv = C_DestroyObject(session, second);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	/* Token private object across a logout */
+	rv = C_Login(session, CKU_USER, test_token_user_pin,
+		     sizeof(test_token_user_pin));
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	logged_in = true;
+
+	rv = create_data_object(session, &first, CK_TRUE, CK_TRUE, label);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	rv = C_Logout(session);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	logged_in = false;
+
+	rv = C_GetAttributeValue(session, first, get_template,
+				 ARRAY_SIZE(get_template));
+	ADBG_EXPECT_CK_RESULT(c, CKR_OBJECT_HANDLE_INVALID, rv);
+
+	rv = C_Login(session, CKU_USER, test_token_user_pin,
+		     sizeof(test_token_user_pin));
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	logged_in = true;
+
+	rv = test_find_objects(c, session, find_template,
+			       ARRAY_SIZE(find_template), &found, 1, 1);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	ADBG_EXPECT_COMPARE_UNSIGNED(c, found, !=, first);
+
+	rv = C_GetAttributeValue(session, first, get_template,
+				 ARRAY_SIZE(get_template));
+	ADBG_EXPECT_CK_RESULT(c, CKR_OBJECT_HANDLE_INVALID, rv);
+
+	rv = C_GetAttributeValue(session, found, get_template,
+				 ARRAY_SIZE(get_template));
+	if (ADBG_EXPECT_CK_OK(c, rv))
+		ADBG_EXPECT_COMPARE_UNSIGNED(c, token, ==, CK_TRUE);
+
+	ADBG_EXPECT_CK_OK(c, C_DestroyObject(session, found));
+out:
+	if (logged_in)
+		ADBG_EXPECT_CK_OK(c, C_Logout(session));
+
+	if (session != CK_INVALID_HANDLE)
+		ADBG_EXPECT_CK_OK(c, C_CloseSession(session));
+
+	Do_ADBG_EndSubCase(c, NULL);
+}
+
 static void xtest_pkcs11_test_1011(ADBG_Case_t *c)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -3031,6 +3139,8 @@ static void xtest_pkcs11_test_1011(ADBG_Case_t *c)
 	}
 
 	Do_ADBG_EndSubCase(c, NULL);
+
+	test_handles_not_reused(c, slot);
 
 	/*
 	 * Sub test: invalid call cases
