@@ -4686,6 +4686,32 @@ static void xtest_tee_test_4006(ADBG_Case_t *c,
 
 			(void)ADBG_EXPECT_BUFFER(c, tv->ptx, tv->ptx_len, out,
 						 out_size);
+
+			/*
+			 * The MGF1 hash must also be taken into account when
+			 * it follows the label
+			 */
+			if (num_algo_params) {
+				algo_params[1] = algo_params[0];
+				algo_params[0].attributeID =
+					TEE_ATTR_RSA_OAEP_LABEL;
+				algo_params[0].content.ref.buffer = NULL;
+				algo_params[0].content.ref.length = 0;
+				num_algo_params = 2;
+
+				out_size = sizeof(out);
+				memset(out, 0, sizeof(out));
+				if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+					ta_crypt_cmd_asymmetric_decrypt(c,
+						&session, op, algo_params,
+						num_algo_params, tv->ctx,
+						tv->ctx_len, out, &out_size)))
+					goto out;
+
+				(void)ADBG_EXPECT_BUFFER(c, tv->ptx,
+							 tv->ptx_len, out,
+							 out_size);
+			}
 			break;
 
 		case TEE_MODE_VERIFY:
