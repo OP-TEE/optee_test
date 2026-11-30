@@ -5898,6 +5898,43 @@ ADBG_CASE_DEFINE(pkcs11, 1019, xtest_pkcs11_test_1019,
 
 #define WRAPPED_TEST_KEY_SIZE	48
 
+/*
+ * The token does not return attribute arrays (CKA_WRAP_TEMPLATE and
+ * others): they read as unavailable, and the other attributes of the same
+ * request, before and after them, are still returned.
+ */
+static bool get_template_attributes(ADBG_Case_t *c, CK_SESSION_HANDLE session,
+				    CK_OBJECT_HANDLE key)
+{
+	CK_BBOOL sensitive = CK_FALSE;
+	CK_ATTRIBUTE nested[] = {
+		{ CKA_SENSITIVE, &sensitive, sizeof(sensitive) },
+	};
+	CK_ULONG value_len = 0;
+	CK_BBOOL wrap = CK_FALSE;
+	CK_ATTRIBUTE get[] = {
+		{ CKA_WRAP_TEMPLATE, NULL, 0 },
+		{ CKA_VALUE_LEN, &value_len, sizeof(value_len) },
+		{ CKA_UNWRAP_TEMPLATE, nested, sizeof(nested) },
+		{ CKA_WRAP, &wrap, sizeof(wrap) },
+	};
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	rv = C_GetAttributeValue(session, key, get, ARRAY_SIZE(get));
+
+	return ADBG_EXPECT_CK_RESULT(c, CKR_ATTRIBUTE_TYPE_INVALID, rv) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, get[0].ulValueLen, ==,
+					    CK_UNAVAILABLE_INFORMATION) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, get[2].ulValueLen, ==,
+					    CK_UNAVAILABLE_INFORMATION) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, get[1].ulValueLen, ==,
+					    sizeof(value_len)) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, value_len, ==, 16) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, get[3].ulValueLen, ==,
+					    sizeof(wrap)) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, wrap, ==, CK_TRUE);
+}
+
 static void xtest_pkcs11_test_1020(ADBG_Case_t *c)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -6338,6 +6375,10 @@ static void xtest_pkcs11_test_1020(ADBG_Case_t *c)
 			   ARRAY_SIZE(wrapping_key_temp_w_indirect),
 			   &wrapping_key2);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	if (!ADBG_EXPECT_TRUE(c, get_template_attributes(c, session,
+							 wrapping_key2)))
 		goto out;
 
 	/*
