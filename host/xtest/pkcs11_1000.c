@@ -5880,6 +5880,21 @@ err:
 	return 0;
 }
 
+/* CK_MECHANISM_INFO key sizes: EC and EdDSA give the field size in bits */
+static bool check_mechanism_key_sizes(ADBG_Case_t *c, CK_SLOT_ID slot,
+				      CK_MECHANISM_TYPE type, CK_ULONG min,
+				      CK_ULONG max)
+{
+	CK_MECHANISM_INFO info = { };
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	rv = C_GetMechanismInfo(slot, type, &info);
+
+	return ADBG_EXPECT_CK_OK(c, rv) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, info.ulMinKeySize, ==, min) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, info.ulMaxKeySize, ==, max);
+}
+
 static void xtest_pkcs11_test_1019(ADBG_Case_t *c)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -5891,6 +5906,12 @@ static void xtest_pkcs11_test_1019(ADBG_Case_t *c)
 	rv = init_lib_and_find_token_slot(&slot, PIN_AUTH);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
 		return;
+
+	/* P-192 to P-521 */
+	if (!check_mechanism_key_sizes(c, slot, CKM_EC_KEY_PAIR_GEN, 192,
+				       521) ||
+	    !check_mechanism_key_sizes(c, slot, CKM_ECDSA, 192, 521))
+		goto close_lib;
 
 	rv = init_test_token_pin_auth(slot);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
@@ -8237,6 +8258,12 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 	rv = init_lib_and_find_token_slot(&slot, PIN_AUTH);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
 		return;
+
+	/* Ed25519 only: field size 255 bits (448 would be Ed448) */
+	if (!check_mechanism_key_sizes(c, slot, CKM_EC_EDWARDS_KEY_PAIR_GEN,
+				       255, 255) ||
+	    !check_mechanism_key_sizes(c, slot, CKM_EDDSA, 255, 255))
+		goto err_close_lib;
 
 	rv = C_OpenSession(slot,
 			   CKF_SERIAL_SESSION | CKF_RW_SESSION,
