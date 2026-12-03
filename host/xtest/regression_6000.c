@@ -2450,3 +2450,48 @@ exit:
 DEFINE_TEST_MULTIPLE_STORAGE_IDS(xtest_tee_test_6023)
 ADBG_CASE_DEFINE(regression, 6023, xtest_tee_test_6023,
 		 "TEE_WriteObjectData input in SHM");
+
+static void xtest_tee_test_6024(ADBG_Case_t *c)
+{
+	const uint32_t flags = TEE_DATA_FLAG_ACCESS_READ |
+			       TEE_DATA_FLAG_ACCESS_WRITE_META |
+			       TEE_DATA_FLAG_OVERWRITE;
+	char id[] = "xtest_rpmb_large_read";
+	uint8_t data[32 * 1024] = { };
+	uint8_t out[sizeof(data)] = { };
+	TEEC_Session sess = { };
+	uint32_t count = 0;
+	uint32_t orig = 0;
+	uint32_t obj = 0;
+	bool available = false;
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	size_t n = 0;
+
+	res = check_storage_available(TEE_STORAGE_PRIVATE_RPMB, &available);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+	if (!available) {
+		Do_ADBG_Log("RPMB storage unavailable, skipping");
+		return;
+	}
+
+	res = xtest_teec_open_session(&sess, &storage_ta_uuid, NULL, &orig);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+
+	/* Give each 256-byte RPMB block a different pattern. */
+	for (n = 0; n < sizeof(data); n++)
+		data[n] = (uint8_t)(n ^ (n / 256));
+
+	res = fs_create(&sess, id, sizeof(id), flags, 0, data, sizeof(data),
+			&obj, TEE_STORAGE_PRIVATE_RPMB);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res)) {
+		res = fs_read(&sess, obj, out, sizeof(out), &count);
+		if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+			ADBG_EXPECT_BUFFER(c, data, sizeof(data), out, count);
+		ADBG_EXPECT_TEEC_SUCCESS(c, fs_unlink(&sess, obj));
+	}
+	TEEC_CloseSession(&sess);
+}
+ADBG_CASE_DEFINE(regression, 6024, xtest_tee_test_6024,
+		 "Read a large RPMB object in one call");
