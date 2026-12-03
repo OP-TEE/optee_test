@@ -16,7 +16,7 @@
 #define RISCV_FP_NUM_FS		12
 
 /*
- * Offsets into struct riscv_fp_ctx, shared with riscv_fp_ctx_rv64.S so the
+ * Offsets into struct riscv_fp_ctx, shared with riscv_fp_ctx_rv.S so the
  * assembly does not hard-code them. The static_assert()s below check that the
  * struct actually has this layout.
  */
@@ -37,7 +37,7 @@
  * a compiler doing what the ABI allows and those registers are left out of
  * these checks.
  *
- * The layout is shared with riscv_fp_ctx_rv64.S.
+ * The layout is shared with riscv_fp_ctx_rv.S.
  */
 struct riscv_fp_ctx {
 	uint64_t fs[RISCV_FP_NUM_FS];	/* fs0..fs11 */
@@ -81,14 +81,14 @@ int riscv_fp_ctx_diff(const struct riscv_fp_ctx *a,
 
 /*
  * riscv_fp_ctx_roundtrip(), riscv_fp_ctx_load() and riscv_fp_ctx_store() are
- * implemented in riscv_fp_ctx_rv64.S: the values have to be sitting in
+ * implemented in riscv_fp_ctx_rv.S: the values have to be sitting in
  * fs0..fs11 across a call, which C cannot guarantee. That file uses the
  * RISCV_FP_CTX_*_OFF offsets above; these asserts keep the struct in sync.
  */
 static_assert(offsetof(struct riscv_fp_ctx, fs) == RISCV_FP_CTX_FS_OFF,
-	      "riscv_fp_ctx layout out of sync with riscv_fp_ctx_rv64.S");
+	      "riscv_fp_ctx layout out of sync with riscv_fp_ctx_rv.S");
 static_assert(offsetof(struct riscv_fp_ctx, fcsr) == RISCV_FP_CTX_FCSR_OFF,
-	      "riscv_fp_ctx layout out of sync with riscv_fp_ctx_rv64.S");
+	      "riscv_fp_ctx layout out of sync with riscv_fp_ctx_rv.S");
 
 #endif /* !__ASSEMBLER__ */
 
