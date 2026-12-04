@@ -721,6 +721,84 @@ static const uint8_t pbkdf2_sm3_5_dkm[] = {
 	0xbb, 0x39, 0x32, 0x16, 0x58, 0x21, 0x26, 0x1c
 };
 
+/*
+ * PBKDF2 with an empty password, from the Wycheproof test vectors
+ * (https://github.com/C2SP/wycheproof, testvectors_v1/pbkdf2_hmac*_test.json,
+ * "empty password"). Wycheproof has no SM3 vectors: the SM3 case uses the
+ * same parameters, and its expected value is from OpenSSL 3.5.
+ */
+static const uint8_t pbkdf2_empty_password[] = {};
+static const uint8_t pbkdf2_empty_salt[] = {
+	0x1a, 0x71, 0xe2, 0x11, 0x8c, 0x9f, 0xbc, 0xc9
+};
+
+#define pbkdf2_empty_iteration_count 4096
+
+/* pbkdf2_hmacsha1_test.json tcId 55 */
+#define pbkdf2_sha1_empty_password pbkdf2_empty_password
+#define pbkdf2_sha1_empty_salt pbkdf2_empty_salt
+#define pbkdf2_sha1_empty_iteration_count pbkdf2_empty_iteration_count
+static const uint8_t pbkdf2_sha1_empty_dkm[] = {
+	0x93, 0xf5, 0xd4, 0xcf, 0x0d, 0xa5, 0xcd, 0x8c,
+	0x1f, 0x2c, 0x71, 0xa4, 0x8a, 0x8e, 0xfe, 0xbf,
+	0xbd, 0xa7, 0x67, 0x63, 0xc2, 0x9c, 0xa5, 0x35,
+	0xc5, 0xa0, 0x9e, 0x62, 0x7a, 0xf5, 0xc4, 0x10
+};
+
+/* pbkdf2_hmacsha224_test.json tcId 49 */
+#define pbkdf2_sha224_empty_password pbkdf2_empty_password
+#define pbkdf2_sha224_empty_salt pbkdf2_empty_salt
+#define pbkdf2_sha224_empty_iteration_count pbkdf2_empty_iteration_count
+static const uint8_t pbkdf2_sha224_empty_dkm[] = {
+	0x07, 0xac, 0x72, 0x2b, 0xd1, 0x6e, 0x1c, 0x41,
+	0x72, 0xd8, 0x60, 0x32, 0x76, 0xa9, 0xe0, 0xfa,
+	0x7c, 0xf2, 0xe5, 0x71, 0xaf, 0xa7, 0xff, 0x75,
+	0x8a, 0xb0, 0x0a, 0x07, 0x87, 0x16, 0xe9, 0x2a
+};
+
+/* pbkdf2_hmacsha256_test.json tcId 51 */
+#define pbkdf2_sha256_empty_password pbkdf2_empty_password
+#define pbkdf2_sha256_empty_salt pbkdf2_empty_salt
+#define pbkdf2_sha256_empty_iteration_count pbkdf2_empty_iteration_count
+static const uint8_t pbkdf2_sha256_empty_dkm[] = {
+	0x3e, 0x51, 0x3d, 0x89, 0xea, 0x5a, 0xd3, 0x03,
+	0xf1, 0x7c, 0xbf, 0x7c, 0xbd, 0xea, 0x54, 0xa9,
+	0x40, 0xf0, 0xf5, 0x81, 0x18, 0x44, 0xdf, 0xa8,
+	0x75, 0xa5, 0x5a, 0x82, 0x41, 0xd2, 0xf8, 0xdf
+};
+
+/* pbkdf2_hmacsha384_test.json tcId 49 */
+#define pbkdf2_sha384_empty_password pbkdf2_empty_password
+#define pbkdf2_sha384_empty_salt pbkdf2_empty_salt
+#define pbkdf2_sha384_empty_iteration_count pbkdf2_empty_iteration_count
+static const uint8_t pbkdf2_sha384_empty_dkm[] = {
+	0x22, 0x10, 0x29, 0x23, 0x5a, 0xaa, 0x16, 0x45,
+	0x3f, 0xc0, 0x0c, 0xe6, 0x1b, 0xb8, 0x1d, 0x2c,
+	0x0f, 0xe2, 0x4e, 0x8a, 0x03, 0x8d, 0xbf, 0x84,
+	0x55, 0x78, 0xf7, 0xd3, 0xaa, 0x10, 0x06, 0xd9
+};
+
+/* pbkdf2_hmacsha512_test.json tcId 49 */
+#define pbkdf2_sha512_empty_password pbkdf2_empty_password
+#define pbkdf2_sha512_empty_salt pbkdf2_empty_salt
+#define pbkdf2_sha512_empty_iteration_count pbkdf2_empty_iteration_count
+static const uint8_t pbkdf2_sha512_empty_dkm[] = {
+	0x58, 0x0a, 0xd6, 0x3c, 0x3a, 0xde, 0x95, 0xc3,
+	0x30, 0xd5, 0x7e, 0x32, 0xaf, 0x17, 0xfd, 0x34,
+	0x24, 0x57, 0xfb, 0x02, 0x89, 0xb5, 0xd7, 0x4c,
+	0x2d, 0x01, 0xee, 0x10, 0x92, 0x93, 0xbb, 0xdb
+};
+
+#define pbkdf2_sm3_empty_password pbkdf2_empty_password
+#define pbkdf2_sm3_empty_salt pbkdf2_empty_salt
+#define pbkdf2_sm3_empty_iteration_count pbkdf2_empty_iteration_count
+static const uint8_t pbkdf2_sm3_empty_dkm[] = {
+	0x20, 0xfd, 0xb4, 0x33, 0x1e, 0xf9, 0x76, 0xd1,
+	0x5d, 0x8d, 0xc1, 0xaf, 0x90, 0xd1, 0x39, 0x42,
+	0x4d, 0xba, 0x90, 0x7d, 0x15, 0xe8, 0x90, 0xc9,
+	0xb1, 0xfd, 0x7b, 0xe9, 0x72, 0x0c, 0x9f, 0x68
+};
+
 #ifdef WITH_HKDF
 static void xtest_test_derivation_hkdf(ADBG_Case_t *c, TEEC_Session *session)
 {
@@ -997,6 +1075,10 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 #define PBKDF2_SHA_TEST(l, algo, hash, n)                        \
 	TEST_PBKDF2_DATA(l, "PBKDF2-HMAC-" #hash " test " TO_STR(n), \
 					 algo, sha##hash##_##n, false)
+#define PBKDF2_EMPTY_TEST(l, hash, name, id)                      \
+	TEST_PBKDF2_DATA(l, "PBKDF2-HMAC-" name " empty password",   \
+			 TEE_ALG_PBKDF2_HMAC_##hash##_DERIVE_KEY, id##_empty, \
+			 false)
 #define PBKDF2_SM3_TEST(l, n)                              \
 	TEST_PBKDF2_DATA(l, "PBKDF2-HMAC-SM3 test " TO_STR(n), \
 					 TEE_ALG_PBKDF2_HMAC_SM3_DERIVE_KEY, sm3_##n, false)
@@ -1019,6 +1101,7 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 		RFC6070_TEST(15, 4), /* Lengthy! (2 min on HiKey @1.2GHz) */
 		RFC6070_TEST(0, 5),
 		RFC6070_TEST(0, 6),
+		PBKDF2_EMPTY_TEST(0, SHA1, "SHA1", sha1),
 
 		/* PBKDF2-HMAC-SHA224 */
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA224_DERIVE_KEY, 224, 1),
@@ -1027,6 +1110,7 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 		PBKDF2_SHA_TEST(15, TEE_ALG_PBKDF2_HMAC_SHA224_DERIVE_KEY, 224, 4),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA224_DERIVE_KEY, 224, 5),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA224_DERIVE_KEY, 224, 6),
+		PBKDF2_EMPTY_TEST(0, SHA224, "224", sha224),
 
 		/* PBKDF2-HMAC-SHA256 */
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA256_DERIVE_KEY, 256, 1),
@@ -1035,6 +1119,7 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 		PBKDF2_SHA_TEST(15, TEE_ALG_PBKDF2_HMAC_SHA256_DERIVE_KEY, 256, 4),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA256_DERIVE_KEY, 256, 5),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA256_DERIVE_KEY, 256, 6),
+		PBKDF2_EMPTY_TEST(0, SHA256, "256", sha256),
 
 		/* PBKDF2-HMAC-SHA384 */
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA384_DERIVE_KEY, 384, 1),
@@ -1043,6 +1128,7 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 		PBKDF2_SHA_TEST(15, TEE_ALG_PBKDF2_HMAC_SHA384_DERIVE_KEY, 384, 4),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA384_DERIVE_KEY, 384, 5),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA384_DERIVE_KEY, 384, 6),
+		PBKDF2_EMPTY_TEST(0, SHA384, "384", sha384),
 
 		/* PBKDF2-HMAC-SHA512 */
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA512_DERIVE_KEY, 512, 1),
@@ -1051,6 +1137,7 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 		PBKDF2_SHA_TEST(15, TEE_ALG_PBKDF2_HMAC_SHA512_DERIVE_KEY, 512, 4),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA512_DERIVE_KEY, 512, 5),
 		PBKDF2_SHA_TEST(0, TEE_ALG_PBKDF2_HMAC_SHA512_DERIVE_KEY, 512, 6),
+		PBKDF2_EMPTY_TEST(0, SHA512, "512", sha512),
 
 		/* PBKDF2-HMAC-SM3 */
 		PBKDF2_SM3_TEST(0, 1),
@@ -1058,6 +1145,7 @@ static void xtest_test_derivation_pbkdf2(ADBG_Case_t *c, TEEC_Session *session)
 		PBKDF2_SM3_TEST(0, 3),
 		PBKDF2_SM3_TEST(0, 4),
 		PBKDF2_SM3_TEST(0, 5),
+		PBKDF2_EMPTY_TEST(0, SM3, "SM3", sm3),
 	};
 	size_t max_size = 2048;
 
