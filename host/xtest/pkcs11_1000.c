@@ -8820,12 +8820,28 @@ static void xtest_pkcs11_test_1027(ADBG_Case_t *c)
 		return;
 	}
 
-	if (!ADBG_EXPECT_TRUE(c, !setenv("CKTEEC_LOGIN_TYPE", "user", 1)))
+	if (!ADBG_EXPECT_TRUE(c, !setenv("CKTEEC_LOGIN_TYPE", "public", 1)))
 		return;
 
 	rv = init_lib_and_find_token_slot(&slot, ACL_AUTH);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
-		return;
+		goto out_unsetenv;
+
+	/* PUBLIC clients must not become SO during token initialization. */
+	rv = init_test_token_acl_auth(slot);
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_PIN_INCORRECT, rv))
+		goto out;
+
+	rv = close_lib();
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out_unsetenv;
+
+	if (!ADBG_EXPECT_TRUE(c, !setenv("CKTEEC_LOGIN_TYPE", "user", 1)))
+		goto out_unsetenv;
+
+	rv = init_lib_and_find_token_slot(&slot, ACL_AUTH);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out_unsetenv;
 
 	rv = C_GetTokenInfo(slot, &token_info);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
