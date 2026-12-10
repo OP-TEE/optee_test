@@ -163,6 +163,12 @@ TEE_Result TA_InvokeCommandEntryPoint(void *pSessionContext,
 	case TA_CRYPT_CMD_GET_OBJECT_USAGE:
 		return ta_entry_get_object_usage(nParamTypes, pParams);
 
+	case TA_CRYPT_CMD_MASK_PANICS:
+		return ta_entry_mask_panics(nParamTypes, pParams);
+
+	case TA_CRYPT_CMD_OPEN_PERSISTENT_OBJECT:
+		return ta_entry_open_persistent_object(nParamTypes, pParams);
+
 	case TA_CRYPT_CMD_GENERATE_KEY:
 		return ta_entry_generate_key(nParamTypes, pParams);
 
