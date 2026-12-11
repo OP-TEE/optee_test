@@ -7818,3 +7818,75 @@ out:
 
 ADBG_CASE_DEFINE(regression, 4021, xtest_tee_test_4021,
 		 "TEE_CopyObjectAttributes1() intersects object usage");
+
+/*
+ * AES-CCM takes the AAD length in TEE_AEInit(): more AAD than that is
+ * refused, and TEE_AEUpdateAAD() panics the TA. A crypto driver must not
+ * take it and leave it out of the tag.
+ */
+static void xtest_tee_test_4022(ADBG_Case_t *c)
+{
+	static const uint8_t key[16];
+	static const uint8_t nonce[12];
+	static const uint8_t aad[16];
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	TEE_OperationHandle oph = TEE_HANDLE_NULL;
+	TEE_ObjectHandle key_obj = TEE_HANDLE_NULL;
+	TEE_Attribute attr = { };
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	TEEC_Session session = { };
+	size_t attr_count = 0;
+	uint32_t ret_orig = 0;
+
+	res = xtest_teec_open_session(&session, &crypt_user_ta_uuid,
+				      NULL, &ret_orig);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+
+	if (!ta_crypt_cmd_is_algo_supported(c, &session, TEE_ALG_AES_CCM,
+					    TEE_CRYPTO_ELEMENT_NONE)) {
+		Do_ADBG_Log("AES-CCM not supported: skip");
+		goto out;
+	}
+
+	xtest_add_attr(&attr_count, &attr, TEE_ATTR_SECRET_VALUE,
+		       key, sizeof(key));
+
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+		ta_crypt_cmd_allocate_operation(c, &session, &oph,
+						TEE_ALG_AES_CCM,
+						TEE_MODE_ENCRYPT, 128)) ||
+	    !ADBG_EXPECT_TEEC_SUCCESS(c,
+		ta_crypt_cmd_allocate_transient_object(c, &session,
+						       TEE_TYPE_AES, 128,
+						       &key_obj)) ||
+	    !ADBG_EXPECT_TEEC_SUCCESS(c,
+		ta_crypt_cmd_populate_transient_object(c, &session, key_obj,
+						       &attr, attr_count)) ||
+	    !ADBG_EXPECT_TEEC_SUCCESS(c,
+		ta_crypt_cmd_set_operation_key(c, &session, oph, key_obj)) ||
+	    !ADBG_EXPECT_TEEC_SUCCESS(c,
+		ta_crypt_cmd_ae_init(c, &session, oph, nonce, sizeof(nonce),
+				     16, sizeof(aad), 16)) ||
+	    !ADBG_EXPECT_TEEC_SUCCESS(c,
+		ta_crypt_cmd_ae_update_aad(c, &session, oph, aad,
+					   sizeof(aad))))
+		goto out;
+
+	/* One AAD byte more than declared: the TA panics */
+	assert((uintptr_t)oph <= UINT32_MAX);
+	op.params[0].value.a = (uint32_t)(uintptr_t)oph;
+	op.params[1].tmpref.buffer = (void *)aad;
+	op.params[1].tmpref.size = 1;
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_INPUT,
+					 TEEC_MEMREF_TEMP_INPUT, TEEC_NONE,
+					 TEEC_NONE);
+	res = TEEC_InvokeCommand(&session, TA_CRYPT_CMD_AE_UPDATE_AAD, &op,
+				 &ret_orig);
+	ADBG_EXPECT_TEEC_RESULT(c, TEEC_ERROR_TARGET_DEAD, res);
+	ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TEE, ret_orig);
+out:
+	TEEC_CloseSession(&session);
+}
+ADBG_CASE_DEFINE(regression, 4022, xtest_tee_test_4022,
+		 "Test TEE Internal API AES-CCM AAD beyond the declared length");
