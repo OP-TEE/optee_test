@@ -726,6 +726,39 @@ static CK_RV init_user_test_token_pin_auth(CK_SLOT_ID slot)
 }
 
 #ifdef OPENSSL_FOUND
+/*
+ * User PIN not yet set: C_Login() as user reports it, C_SetPIN() refuses
+ * the old PIN, as no PIN can match one never set
+ */
+static CK_RV test_user_pin_not_initialized(ADBG_Case_t *c, CK_SLOT_ID slot)
+{
+	CK_FLAGS session_flags = CKF_SERIAL_SESSION | CKF_RW_SESSION;
+	CK_SESSION_HANDLE session = CK_INVALID_HANDLE;
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	rv = C_OpenSession(slot, session_flags, NULL, 0, &session);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		return rv;
+
+	rv = C_Login(session, CKU_USER, test_token_user_pin,
+		     sizeof(test_token_user_pin));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_USER_PIN_NOT_INITIALIZED, rv))
+		goto out;
+
+	rv = C_SetPIN(session, test_token_user_pin,
+		      sizeof(test_token_user_pin), test_token_user_pin,
+		      sizeof(test_token_user_pin));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_PIN_INCORRECT, rv))
+		goto out;
+
+	rv = CKR_OK;
+out:
+	if (rv != CKR_OK)
+		rv = CKR_GENERAL_ERROR;
+	C_CloseSession(session);
+	return rv;
+}
+
 static CK_RV test_already_initialized_token(ADBG_Case_t *c, CK_SLOT_ID slot)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -788,6 +821,10 @@ static CK_RV test_already_initialized_token(ADBG_Case_t *c, CK_SLOT_ID slot)
 		rv = CKR_GENERAL_ERROR;
 		goto out;
 	}
+
+	rv = test_user_pin_not_initialized(c, slot);
+	if (rv != CKR_OK)
+		goto out;
 
 	rv = init_user_test_token_pin_auth(slot);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
@@ -5843,6 +5880,21 @@ err:
 	return 0;
 }
 
+/* CK_MECHANISM_INFO key sizes: EC and EdDSA give the field size in bits */
+static bool check_mechanism_key_sizes(ADBG_Case_t *c, CK_SLOT_ID slot,
+				      CK_MECHANISM_TYPE type, CK_ULONG min,
+				      CK_ULONG max)
+{
+	CK_MECHANISM_INFO info = { };
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	rv = C_GetMechanismInfo(slot, type, &info);
+
+	return ADBG_EXPECT_CK_OK(c, rv) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, info.ulMinKeySize, ==, min) &&
+	       ADBG_EXPECT_COMPARE_UNSIGNED(c, info.ulMaxKeySize, ==, max);
+}
+
 static void xtest_pkcs11_test_1019(ADBG_Case_t *c)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -5854,6 +5906,12 @@ static void xtest_pkcs11_test_1019(ADBG_Case_t *c)
 	rv = init_lib_and_find_token_slot(&slot, PIN_AUTH);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
 		return;
+
+	/* P-192 to P-521 */
+	if (!check_mechanism_key_sizes(c, slot, CKM_EC_KEY_PAIR_GEN, 192,
+				       521) ||
+	    !check_mechanism_key_sizes(c, slot, CKM_ECDSA, 192, 521))
+		goto close_lib;
 
 	rv = init_test_token_pin_auth(slot);
 	if (!ADBG_EXPECT_CK_OK(c, rv))
@@ -8201,6 +8259,12 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 	if (!ADBG_EXPECT_CK_OK(c, rv))
 		return;
 
+	/* Ed25519 only: field size 255 bits (448 would be Ed448) */
+	if (!check_mechanism_key_sizes(c, slot, CKM_EC_EDWARDS_KEY_PAIR_GEN,
+				       255, 255) ||
+	    !check_mechanism_key_sizes(c, slot, CKM_EDDSA, 255, 255))
+		goto err_close_lib;
+
 	rv = C_OpenSession(slot,
 			   CKF_SERIAL_SESSION | CKF_RW_SESSION,
 			   NULL, NULL, &session);
@@ -8288,6 +8352,17 @@ static void xtest_pkcs11_test_1025(ADBG_Case_t *c)
 
 		/* Check size of the signature */
 		if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, sign_len, ==, 64))
+			goto err_destroy_keys;
+
+		/* A signature of the wrong length is refused by its length */
+		rv = C_VerifyInit(session, &sign_mechanism, public_key);
+		if (!ADBG_EXPECT_CK_OK(c, rv))
+			goto err_destroy_keys;
+
+		rv = C_Verify(session, (CK_BYTE_PTR)test->message,
+			      test->message_len,
+			      (CK_BYTE_PTR)sign, sign_len - 1);
+		if (!ADBG_EXPECT_CK_RESULT(c, CKR_SIGNATURE_LEN_RANGE, rv))
 			goto err_destroy_keys;
 
 		rv = C_VerifyInit(session, &sign_mechanism, public_key);
