@@ -1756,6 +1756,54 @@ static CK_RV open_cipher_session(ADBG_Case_t *c,
 	return rv;
 }
 
+/*
+ * PKCS#11 v3.0: C_*Init() with a NULL mechanism terminates the active
+ * operation of that kind; nothing happens for other operations.
+ */
+static void test_terminate_operation(ADBG_Case_t *c, CK_SLOT_ID slot)
+{
+	CK_MECHANISM mechanism = { CKM_SHA256, NULL, 0 };
+	CK_SESSION_HANDLE session = CK_INVALID_HANDLE;
+	CK_BYTE data[] = { 1, 2, 3 };
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	Do_ADBG_BeginSubCase(c, "Terminate an active operation");
+
+	rv = C_OpenSession(slot, CKF_SERIAL_SESSION, NULL, 0, &session);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	rv = C_DigestInit(session, &mechanism);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	/* Another kind of operation: no effect */
+	rv = C_EncryptInit(session, NULL, CK_INVALID_HANDLE);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	rv = C_DigestInit(session, &mechanism);
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_OPERATION_ACTIVE, rv))
+		goto out;
+
+	rv = C_DigestInit(session, NULL);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto out;
+
+	rv = C_DigestUpdate(session, data, sizeof(data));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_OPERATION_NOT_INITIALIZED, rv))
+		goto out;
+
+	/* Nothing active: no effect */
+	rv = C_SignInit(session, NULL, CK_INVALID_HANDLE);
+	ADBG_EXPECT_CK_OK(c, rv);
+out:
+	if (session != CK_INVALID_HANDLE)
+		ADBG_EXPECT_CK_OK(c, C_CloseSession(session));
+
+	Do_ADBG_EndSubCase(c, NULL);
+}
+
 static void xtest_pkcs11_test_1007(ADBG_Case_t *c)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -1825,6 +1873,7 @@ static void xtest_pkcs11_test_1007(ADBG_Case_t *c)
 	ADBG_EXPECT_CK_OK(c, rv);
 	sessions[0] = CK_INVALID_HANDLE;
 
+	test_terminate_operation(c, slot);
 out:
 	for (n = 0; n < ARRAY_SIZE(sessions); n++) {
 		if (sessions[n] == CK_INVALID_HANDLE)
