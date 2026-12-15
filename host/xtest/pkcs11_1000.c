@@ -6007,6 +6007,91 @@ static bool get_template_attributes(ADBG_Case_t *c, CK_SESSION_HANDLE session,
 	return true;
 }
 
+/*
+ * In a get request the value of CKA_ALLOWED_MECHANISMS is an output
+ * buffer: what it holds is not read as mechanisms.
+ */
+static bool get_allowed_mechanisms(ADBG_Case_t *c, CK_SESSION_HANDLE session)
+{
+	CK_MECHANISM_TYPE allowed[] = { CKM_AES_ECB };
+	CK_ULONG key_len = 16;
+	CK_ATTRIBUTE key_template[] = {
+		{ CKA_VALUE_LEN, &key_len, sizeof(key_len) },
+		{ CKA_ALLOWED_MECHANISMS, allowed, sizeof(allowed) },
+	};
+	CK_OBJECT_HANDLE key = CK_INVALID_HANDLE;
+	CK_MECHANISM_TYPE mechs[2] = { 0 };
+	CK_ATTRIBUTE get[] = {
+		{ CKA_ALLOWED_MECHANISMS, mechs, sizeof(mechs) },
+	};
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	rv = C_GenerateKey(session, &cktest_aes_keygen_mechanism, key_template,
+			   ARRAY_SIZE(key_template), &key);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		return false;
+
+	/* Left-over content that is not a valid mechanism */
+	memset(mechs, 0xff, sizeof(mechs));
+	rv = C_GetAttributeValue(session, key, get, ARRAY_SIZE(get));
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		goto err_destr_obj;
+
+	if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, get[0].ulValueLen, ==,
+					  sizeof(allowed)))
+		goto err_destr_obj;
+
+	if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, mechs[0], ==, CKM_AES_ECB))
+		goto err_destr_obj;
+
+	rv = C_DestroyObject(session, key);
+	if (!ADBG_EXPECT_CK_OK(c, rv))
+		return false;
+
+	return true;
+
+err_destr_obj:
+	C_DestroyObject(session, key);
+
+	return false;
+}
+
+/*
+ * The size of an attribute goes to the TA in 32 bits: where CK_ULONG is
+ * wider, a size that does not fit is refused rather than cut to its low
+ * bits.
+ */
+static bool get_attributes_large_size(ADBG_Case_t *c, CK_SESSION_HANDLE session,
+				      CK_OBJECT_HANDLE key)
+{
+	CK_ATTRIBUTE nested[1] = { 0 };
+	CK_ATTRIBUTE get_template[] = {
+		{ CKA_WRAP_TEMPLATE, nested, 0 },
+	};
+	uint8_t label[4] = { 0 };
+	CK_ATTRIBUTE get_label[] = {
+		{ CKA_LABEL, label, 0 },
+	};
+	CK_RV rv = CKR_GENERAL_ERROR;
+
+	if (sizeof(CK_ULONG) <= sizeof(uint32_t))
+		return true;
+
+	get_template[0].ulValueLen = (CK_ULONG)UINT32_MAX + 1 + sizeof(nested);
+	rv = C_GetAttributeValue(session, key, get_template,
+				 ARRAY_SIZE(get_template));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_ARGUMENTS_BAD, rv))
+		return false;
+
+	get_label[0].ulValueLen = (CK_ULONG)UINT32_MAX + 1 + sizeof(label);
+	rv = C_GetAttributeValue(session, key, get_label,
+				 ARRAY_SIZE(get_label));
+	if (!ADBG_EXPECT_CK_RESULT(c, CKR_ARGUMENTS_BAD, rv))
+		return false;
+
+	return true;
+}
+
 static void xtest_pkcs11_test_1020(ADBG_Case_t *c)
 {
 	CK_RV rv = CKR_GENERAL_ERROR;
@@ -6451,6 +6536,13 @@ static void xtest_pkcs11_test_1020(ADBG_Case_t *c)
 
 	if (!ADBG_EXPECT_TRUE(c, get_template_attributes(c, session,
 							 wrapping_key2)))
+		goto out;
+
+	if (!ADBG_EXPECT_TRUE(c, get_allowed_mechanisms(c, session)))
+		goto out;
+
+	if (!ADBG_EXPECT_TRUE(c, get_attributes_large_size(c, session,
+							   wrapping_key2)))
 		goto out;
 
 	/*
