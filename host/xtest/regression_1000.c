@@ -4123,3 +4123,116 @@ out:
 }
 ADBG_CASE_DEFINE(regression, 1048, xtest_tee_test_1048,
 		 "Test stack canaries");
+
+#ifdef CFG_REE_FS_TA
+static void *read_rollback_ta_v1(ADBG_Case_t *c, size_t *size)
+{
+	const TEEC_UUID *u = &rollback_ta_uuid;
+	char path[PATH_MAX] = { };
+	uint8_t *buf = NULL;
+	FILE *f = NULL;
+	long sz = 0;
+	size_t n = 0;
+
+	snprintf(path, sizeof(path),
+		 "%s/%08x-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x.ta.v1",
+		 TA_DIR, u->timeLow, u->timeMid, u->timeHiAndVersion,
+		 u->clockSeqAndNode[0], u->clockSeqAndNode[1],
+		 u->clockSeqAndNode[2], u->clockSeqAndNode[3],
+		 u->clockSeqAndNode[4], u->clockSeqAndNode[5],
+		 u->clockSeqAndNode[6], u->clockSeqAndNode[7]);
+
+	f = fopen(path, "rb");
+	if (!f && errno == ENOENT) {
+		Do_ADBG_Log(" - 1050 -   skip test, %s not installed", path);
+		return NULL;
+	}
+	if (!ADBG_EXPECT_NOT_NULL(c, f))
+		return NULL;
+	if (!ADBG_EXPECT_TRUE(c, !fseek(f, 0, SEEK_END)))
+		goto out;
+	sz = ftell(f);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, sz, >, 0))
+		goto out;
+	rewind(f);
+	*size = sz;
+	buf = malloc(*size);
+	if (!ADBG_EXPECT_NOT_NULL(c, buf))
+		goto out;
+	n = fread(buf, 1, *size, f);
+	if (!ADBG_EXPECT_COMPARE_UNSIGNED(c, n, ==, *size)) {
+		free(buf);
+		buf = NULL;
+	}
+out:
+	fclose(f);
+	return buf;
+}
+
+/*
+ * The TA in TA_DIR is signed with version 2, the .ta.v1 copy with
+ * version 1. Running the TA from REE FS records its version, so
+ * installing the older copy in secure storage must be refused. The test
+ * never records a version above 2 so it can be run again.
+ */
+static void xtest_tee_test_1050(ADBG_Case_t *c)
+{
+	TEEC_UUID mgmt_uuid = PTA_SECSTOR_TA_MGMT_UUID;
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	TEEC_Session mgmt = { };
+	TEEC_Session session = { };
+	uint32_t ret_orig = 0;
+	void *ta = NULL;
+	size_t ta_size = 0;
+
+	res = xtest_teec_open_session(&mgmt, &mgmt_uuid, NULL, &ret_orig);
+	if (res == TEEC_ERROR_ITEM_NOT_FOUND) {
+		Do_ADBG_Log(" - 1050 -   skip test, secstor PTA not found");
+		return;
+	}
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+
+	ta = read_rollback_ta_v1(c, &ta_size);
+	if (!ta)
+		goto out;
+
+	Do_ADBG_BeginSubCase(c, "Run the TA from REE FS");
+	res = xtest_teec_open_session(&session, &rollback_ta_uuid, NULL,
+				      &ret_orig);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		TEEC_CloseSession(&session);
+	Do_ADBG_EndSubCase(c, "Run the TA from REE FS");
+
+	/*
+	 * Without a recorded version the older copy would be installed
+	 * and, preferred over REE FS, run from then on.
+	 */
+	if (res)
+		goto out;
+
+	Do_ADBG_BeginSubCase(c, "Install an older version");
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_MEMREF_TEMP_INPUT, TEEC_NONE,
+					 TEEC_NONE, TEEC_NONE);
+	op.params[0].tmpref.buffer = ta;
+	op.params[0].tmpref.size = ta_size;
+	res = TEEC_InvokeCommand(&mgmt, PTA_SECSTOR_TA_MGMT_BOOTSTRAP, &op,
+				 &ret_orig);
+	ADBG_EXPECT_TEEC_RESULT(c, TEEC_ERROR_ACCESS_CONFLICT, res);
+	Do_ADBG_EndSubCase(c, "Install an older version");
+
+	Do_ADBG_BeginSubCase(c, "Run the TA after the refused install");
+	res = xtest_teec_open_session(&session, &rollback_ta_uuid, NULL,
+				      &ret_orig);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		TEEC_CloseSession(&session);
+	Do_ADBG_EndSubCase(c, "Run the TA after the refused install");
+out:
+	free(ta);
+	TEEC_CloseSession(&mgmt);
+}
+
+ADBG_CASE_DEFINE(regression, 1050, xtest_tee_test_1050,
+		 "Test TA anti-rollback");
+#endif /* CFG_REE_FS_TA */
