@@ -13,12 +13,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#ifdef OPENSSL_FOUND
-#include <openssl/crypto.h>
-#include <openssl/err.h>
-#include <openssl/evp.h>
-#endif
-
 #include <adbg.h>
 #include "xtest_test.h"
 #include "xtest_helpers.h"
@@ -136,17 +130,6 @@ void usage(char *program)
 	printf("\n");
 }
 
-static void init_ossl(void)
-{
-#ifdef OPENSSL_FOUND
-#ifndef OPENSSL_IS_BORINGSSL
-	OPENSSL_init();
-#endif
-	OpenSSL_add_all_algorithms();
-	ERR_load_crypto_strings();
-#endif
-}
-
 int main(int argc, char *argv[])
 {
 	int opt = 0;
@@ -170,8 +153,6 @@ int main(int argc, char *argv[])
 
 	if (signal(SIGHUP, SIG_IGN) == SIG_ERR)
 		warn("signal(SIGPIPE, SIG_IGN)");
-
-	init_ossl();
 
 	/* Reference xtest command name for global use */
 	xtest_progname = argv[0];
