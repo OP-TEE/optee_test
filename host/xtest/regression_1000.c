@@ -350,7 +350,8 @@ static void xtest_tee_test_1002(ADBG_Case_t *c)
 		Do_ADBG_Log(" - 1002 -   skip test, pseudo TA not found");
 		return;
 	}
-	ADBG_EXPECT_TEEC_SUCCESS(c, res);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
 
 	op.paramTypes = TEEC_PARAM_TYPES(TEEC_MEMREF_TEMP_INOUT, TEEC_NONE,
 					 TEEC_NONE, TEEC_NONE);
@@ -459,7 +460,8 @@ static void xtest_tee_test_1003(ADBG_Case_t *c)
 		Do_ADBG_Log(" - 1003 -   skip test, pseudo TA not found");
 		return;
 	}
-	ADBG_EXPECT_TEEC_SUCCESS(c, res);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
 	TEEC_CloseSession(&session);
 
 	for (n = 0; n < nt; n++) {
@@ -1376,7 +1378,8 @@ static void xtest_tee_test_1015(ADBG_Case_t *c)
 		Do_ADBG_Log(" - 1015 -   skip test, pseudo TA not found");
 		return;
 	}
-	ADBG_EXPECT_TEEC_SUCCESS(c, res);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
 
 	ADBG_EXPECT_TEEC_SUCCESS(c,
 		TEEC_InvokeCommand(&session, PTA_INVOKE_TESTS_CMD_FS_HTREE,
@@ -1651,7 +1654,8 @@ static void xtest_tee_test_1020(ADBG_Case_t *c)
 		Do_ADBG_Log(" - 1020 -   skip test, pseudo TA not found");
 		return;
 	}
-	ADBG_EXPECT_TEEC_SUCCESS(c, res);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
 
 	res = TEEC_InvokeCommand(&session, PTA_INVOKE_TESTS_CMD_LOCKDEP,
 				 NULL, &ret_orig);
@@ -3155,6 +3159,8 @@ static void xtest_tee_test_1037(ADBG_Case_t *c)
 		Do_ADBG_Log("  skip test, pseudo TA not found");
 		return;
 	}
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
 
 	TEEC_CloseSession(&session);
 
