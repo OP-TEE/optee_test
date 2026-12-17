@@ -677,4 +677,22 @@
  * out	params[1].value.a = objectUsage
  */
 #define TA_CRYPT_CMD_GET_OBJECT_USAGE		86
+
+/*
+ * GP TEE Internal Core API v1.4 panic masking
+ *
+ * TA_CRYPT_CMD_MASK_PANICS
+ * in	params[0].value.a: 0 unmask, 1 mask, 2 leave as is
+ * out	params[1].value.a: gpd.tee.maskState afterwards
+ */
+#define TA_CRYPT_CMD_MASK_PANICS		87
+
+/*
+ * TEE_OpenPersistentObject() in the private storage, the object closed
+ * again if opened
+ * in	params[0].value.a: flags
+ * in	params[1].memref: object ID
+ * out	params[2].value.a: 1 if the returned handle is TEE_HANDLE_NULL
+ */
+#define TA_CRYPT_CMD_OPEN_PERSISTENT_OBJECT	88
 #endif /*TA_CRYPT_H */

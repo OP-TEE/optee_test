@@ -551,6 +551,55 @@ TEE_Result ta_entry_get_object_usage(uint32_t param_type,
 	return res;
 }
 
+TEE_Result ta_entry_mask_panics(uint32_t param_type, TEE_Param params[4])
+{
+	TEE_Result res = TEE_ERROR_GENERIC;
+	bool state = false;
+
+	ASSERT_PARAM_TYPE(TEE_PARAM_TYPES
+			  (TEE_PARAM_TYPE_VALUE_INPUT,
+			   TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE,
+			   TEE_PARAM_TYPE_NONE));
+
+	if (params[0].value.a < 2) {
+		res = TEE_MaskPanics(params[0].value.a);
+		if (res)
+			return res;
+	}
+
+	res = TEE_GetPropertyAsBool(TEE_PROPSET_TEE_IMPLEMENTATION,
+				    "gpd.tee.maskState", &state);
+	if (res)
+		return res;
+
+	params[1].value.a = state;
+	params[1].value.b = 0;
+	return TEE_SUCCESS;
+}
+
+TEE_Result ta_entry_open_persistent_object(uint32_t param_type,
+					   TEE_Param params[4])
+{
+	TEE_ObjectHandle obj = (TEE_ObjectHandle)(uintptr_t)1;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	ASSERT_PARAM_TYPE(TEE_PARAM_TYPES
+			  (TEE_PARAM_TYPE_VALUE_INPUT,
+			   TEE_PARAM_TYPE_MEMREF_INPUT,
+			   TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE));
+
+	res = TEE_OpenPersistentObject(TEE_STORAGE_PRIVATE,
+				       params[1].memref.buffer,
+				       params[1].memref.size,
+				       params[0].value.a, &obj);
+	params[2].value.a = obj == TEE_HANDLE_NULL;
+	params[2].value.b = 0;
+	if (!res)
+		TEE_CloseObject(obj);
+
+	return res;
+}
+
 TEE_Result ta_entry_generate_key(uint32_t param_type, TEE_Param params[4])
 {
 	TEE_ObjectHandle o = obj_handle_lookup(params[0].value.a);

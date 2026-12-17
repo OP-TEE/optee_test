@@ -7818,3 +7818,259 @@ out:
 
 ADBG_CASE_DEFINE(regression, 4021, xtest_tee_test_4021,
 		 "TEE_CopyObjectAttributes1() intersects object usage");
+
+static TEEC_Result ta_crypt_cmd_mask_panics(TEEC_Session *s, uint32_t mask,
+					    bool *state)
+{
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	uint32_t ret_orig = 0;
+
+	op.params[0].value.a = mask;
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_INPUT, TEEC_VALUE_OUTPUT,
+					 TEEC_NONE, TEEC_NONE);
+
+	res = TEEC_InvokeCommand(s, TA_CRYPT_CMD_MASK_PANICS, &op, &ret_orig);
+	if (!res)
+		*state = op.params[1].value.a;
+
+	return res;
+}
+
+static TEEC_Result ta_crypt_cmd_open_persistent_object(TEEC_Session *s,
+						       uint32_t flags,
+						       const void *id,
+						       size_t id_len,
+						       bool *null_handle,
+						       uint32_t *ret_orig)
+{
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+
+	op.params[0].value.a = flags;
+	op.params[1].tmpref.buffer = (void *)id;
+	op.params[1].tmpref.size = id_len;
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_INPUT,
+					 TEEC_MEMREF_TEMP_INPUT,
+					 TEEC_VALUE_OUTPUT, TEEC_NONE);
+
+	res = TEEC_InvokeCommand(s, TA_CRYPT_CMD_OPEN_PERSISTENT_OBJECT, &op,
+				 ret_orig);
+	*null_handle = op.params[2].value.a;
+
+	return res;
+}
+
+static void test_4023_mask_state(ADBG_Case_t *c, TEEC_Session *s)
+{
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	bool state = true;
+
+	Do_ADBG_BeginSubCase(c, "TEE_MaskPanics() and gpd.tee.maskState");
+
+	res = ta_crypt_cmd_mask_panics(s, 2, &state);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		ADBG_EXPECT_TRUE(c, !state);
+	res = ta_crypt_cmd_mask_panics(s, 1, &state);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		ADBG_EXPECT_TRUE(c, state);
+	res = ta_crypt_cmd_mask_panics(s, 2, &state);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		ADBG_EXPECT_TRUE(c, state);
+	res = ta_crypt_cmd_mask_panics(s, 0, &state);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		ADBG_EXPECT_TRUE(c, !state);
+
+	Do_ADBG_EndSubCase(c, NULL);
+}
+
+/* Copies into @dst, uninitialized, an AES key of @bits that fits it */
+static void copy_fit_4023(ADBG_Case_t *c, TEEC_Session *s,
+			  TEE_ObjectHandle dst, uint32_t bits)
+{
+	static const uint8_t key[32] = { };
+	TEE_ObjectHandle fit = TEE_HANDLE_NULL;
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	TEE_Attribute attr = { };
+	size_t attr_count = 0;
+
+	xtest_add_attr(&attr_count, &attr, TEE_ATTR_SECRET_VALUE, key,
+		       bits / 8);
+	res = ta_crypt_cmd_allocate_transient_object(c, s, TEE_TYPE_AES, bits,
+						     &fit);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+	res = ta_crypt_cmd_populate_transient_object(c, s, fit, &attr,
+						     attr_count);
+	if (ADBG_EXPECT_TEEC_SUCCESS(c, res)) {
+		res = ta_crypt_cmd_copy_object_attributes(c, s, dst, fit);
+		ADBG_EXPECT_TEEC_SUCCESS(c, res);
+	}
+	ta_crypt_cmd_free_transient_object(c, s, fit);
+}
+
+/*
+ * Copy an AES key of src_bits into an object of dst_type and dst_bits with
+ * panics masked or not
+ */
+static TEEC_Result copy_4023(ADBG_Case_t *c, TEEC_Session *s, bool mask,
+			     uint32_t src_bits, uint32_t dst_type,
+			     uint32_t dst_bits, uint32_t *ret_orig)
+{
+	static const uint8_t key[32] = { };
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	TEE_ObjectHandle src = TEE_HANDLE_NULL;
+	TEE_ObjectHandle dst = TEE_HANDLE_NULL;
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	TEE_Attribute attr = { };
+	size_t attr_count = 0;
+	bool state = !mask;
+
+	res = ta_crypt_cmd_mask_panics(s, mask, &state);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return res;
+	if (!ADBG_EXPECT_TRUE(c, state == mask))
+		return TEEC_ERROR_GENERIC;
+
+	res = ta_crypt_cmd_allocate_transient_object(c, s, TEE_TYPE_AES,
+						     src_bits, &src);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		goto out;
+	res = ta_crypt_cmd_allocate_transient_object(c, s, dst_type, dst_bits,
+						     &dst);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		goto out;
+
+	xtest_add_attr(&attr_count, &attr, TEE_ATTR_SECRET_VALUE, key,
+		       src_bits / 8);
+	res = ta_crypt_cmd_populate_transient_object(c, s, src, &attr,
+						     attr_count);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		goto out;
+
+	op.params[0].value.a = (uint32_t)(uintptr_t)dst;
+	op.params[0].value.b = (uint32_t)(uintptr_t)src;
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_INPUT, TEEC_NONE,
+					 TEEC_NONE, TEEC_NONE);
+	res = TEEC_InvokeCommand(s, TA_CRYPT_CMD_COPY_OBJECT_ATTRIBUTES, &op,
+				 ret_orig);
+	if (res == TEEC_ERROR_TARGET_DEAD)
+		return res;
+
+	/* The destination is still uninitialized: copy a key that fits */
+	if (dst_type == TEE_TYPE_AES) {
+		if (res == TEE_PANIC_BAD_PARAMETERS)
+			copy_fit_4023(c, s, dst, dst_bits);
+	}
+
+out:
+	if (dst)
+		ta_crypt_cmd_free_transient_object(c, s, dst);
+	if (src)
+		ta_crypt_cmd_free_transient_object(c, s, src);
+	ta_crypt_cmd_mask_panics(s, 0, &state);
+
+	return res;
+}
+
+static void test_4023_copy(ADBG_Case_t *c, TEEC_Session *s)
+{
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	uint32_t ret_orig = 0;
+
+	Do_ADBG_BeginSubCase(c, "TEE_CopyObjectAttributes1() masked");
+
+	res = copy_4023(c, s, true, 256, TEE_TYPE_AES, 128, &ret_orig);
+	if (ADBG_EXPECT_TEEC_RESULT(c, TEE_PANIC_BAD_PARAMETERS, res))
+		ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TRUSTED_APP,
+					      ret_orig);
+
+	/* A public key can only be copied from its key pair */
+	res = copy_4023(c, s, true, 128, TEE_TYPE_RSA_PUBLIC_KEY, 1024,
+			&ret_orig);
+	if (ADBG_EXPECT_TEEC_RESULT(c, TEE_PANIC_BAD_PARAMETERS, res))
+		ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TRUSTED_APP,
+					      ret_orig);
+
+	Do_ADBG_EndSubCase(c, NULL);
+}
+
+static void test_4023_copy_unmasked(ADBG_Case_t *c, TEEC_Session *s)
+{
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	uint32_t ret_orig = 0;
+
+	Do_ADBG_BeginSubCase(c, "TEE_CopyObjectAttributes1() not masked");
+
+	res = copy_4023(c, s, false, 256, TEE_TYPE_AES, 128, &ret_orig);
+	if (ADBG_EXPECT_TEEC_RESULT(c, TEEC_ERROR_TARGET_DEAD, res))
+		ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TEE, ret_orig);
+
+	Do_ADBG_EndSubCase(c, NULL);
+}
+
+static void test_4023_open(ADBG_Case_t *c, TEEC_Session *s, bool mask)
+{
+	uint8_t id[TEE_OBJECT_ID_MAX_LEN + 1] = { };
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	bool null_handle = false;
+	const char *how = "not masked";
+	uint32_t ret_orig = 0;
+	bool state = !mask;
+
+	if (mask)
+		how = "masked";
+	Do_ADBG_BeginSubCase(c, "TEE_OpenPersistentObject() long ID, %s",
+			     how);
+
+	res = ta_crypt_cmd_mask_panics(s, mask, &state);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		goto out;
+
+	res = ta_crypt_cmd_open_persistent_object(s,
+						  TEE_DATA_FLAG_ACCESS_READ,
+						  id, sizeof(id),
+						  &null_handle, &ret_orig);
+	if (mask) {
+		ADBG_EXPECT_TEEC_RESULT(c, TEE_PANIC_BAD_PARAMETERS, res);
+		ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TRUSTED_APP,
+					      ret_orig);
+		ADBG_EXPECT_TRUE(c, null_handle);
+		ta_crypt_cmd_mask_panics(s, 0, &state);
+	} else {
+		ADBG_EXPECT_TEEC_RESULT(c, TEEC_ERROR_TARGET_DEAD, res);
+		ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TEE, ret_orig);
+	}
+out:
+	Do_ADBG_EndSubCase(c, NULL);
+}
+
+static void xtest_tee_test_4023(ADBG_Case_t *c)
+{
+	TEEC_Session session = { };
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	uint32_t ret_orig = 0;
+
+	res = xtest_teec_open_session(&session, &crypt_user_ta_uuid, NULL,
+				      &ret_orig);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+
+	test_4023_mask_state(c, &session);
+	test_4023_copy(c, &session);
+	test_4023_open(c, &session, true);
+
+	/* Each of these kills the TA: a new session for each */
+	test_4023_copy_unmasked(c, &session);
+	TEEC_CloseSession(&session);
+
+	res = xtest_teec_open_session(&session, &crypt_user_ta_uuid, NULL,
+				      &ret_orig);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+	test_4023_open(c, &session, false);
+	TEEC_CloseSession(&session);
+}
+
+ADBG_CASE_DEFINE(regression, 4023, xtest_tee_test_4023,
+		 "Test TEE Internal API GP v1.4 panic masking");
