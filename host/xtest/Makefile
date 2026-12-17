@@ -37,9 +37,10 @@ endef
 # - GP tests series 8500
 # - Mbed TLS test 8103
 # - User/group login tests 1027 and 1028
+# OpenSSL 3.5 or later is needed.
 WITH_OPENSSL ?= y
 ifeq ($(WITH_OPENSSL),y)
-CFLAGS += -DOPENSSL_FOUND=1 -DOPENSSL_API_COMPAT=10100
+CFLAGS += -DOPENSSL_FOUND=1 -DOPENSSL_API_COMPAT=30500
 ifneq ($(OPENSSL_INSTALL_PATH),)
 CFLAGS += -I$(OPENSSL_INSTALL_PATH)/include
 LDFLAGS += -L$(OPENSSL_INSTALL_PATH)/lib
