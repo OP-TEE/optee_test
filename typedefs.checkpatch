@@ -1,3 +1,4 @@
 TEE_Result
 TEE_UUID
 TEEC_Session
+EVP_PKEY
