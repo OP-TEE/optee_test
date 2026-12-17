@@ -203,7 +203,7 @@ static bool check(ADBG_Case_t *c, STACK_OF(X509) *trusted,
 	if (!ADBG_EXPECT_TRUE(c, X509_STORE_CTX_init(csc, store, crt,
 						     untrusted)))
 		goto out;
-	X509_STORE_CTX_trusted_stack(csc, trusted);
+	X509_STORE_CTX_set0_trusted_stack(csc, trusted);
 
 	i = X509_verify_cert(csc);
 	if (!ADBG_EXPECT_COMPARE_SIGNED(c, i, >, 0))
