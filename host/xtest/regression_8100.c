@@ -124,20 +124,13 @@ out:
 ADBG_CASE_DEFINE(regression, 8102, test_8102, "TA mbedTLS test cert chain");
 
 #ifdef OPENSSL_FOUND
-static void osslerr(void)
+static int osslerr_cb(const char *str, size_t len, void *u __maybe_unused)
 {
-	while (true) {
-		unsigned long e = 0;
-		char b[256] = { };
-		const char *f = NULL;
-		int l = 0;
-
-		e = ERR_get_error_line(&f, &l);
-		if (!e)
-			return;
-		ERR_error_string_n(e, b, sizeof(b));
-		Do_ADBG_Log("%s:%d \"%s\"", f, l, b);
-	}
+	/* Do_ADBG_Log() ends the line */
+	if (len && str[len - 1] == '\n')
+		len--;
+	Do_ADBG_Log("%.*s", (int)len, str);
+	return 1;
 }
 
 static bool get_cert(ADBG_Case_t *c, const char *crt_str, X509 **crt)
@@ -160,7 +153,7 @@ static bool get_cert(ADBG_Case_t *c, const char *crt_str, X509 **crt)
 	ret = true;
 out:
 	if (!ret)
-		osslerr();
+		ERR_print_errors_cb(osslerr_cb, NULL);
 	BIO_free(buf);
 	return ret;
 }
@@ -174,7 +167,7 @@ static bool push_cert(ADBG_Case_t *c, const char *crt_str, STACK_OF(X509) *cs)
 		return false;
 	rc = sk_X509_push(cs, crt);
 	if (!ADBG_EXPECT_COMPARE_SIGNED(c, rc, >, 0)) {
-		osslerr();
+		ERR_print_errors_cb(osslerr_cb, NULL);
 		X509_free(crt);
 		return false;
 	}
@@ -221,7 +214,7 @@ static bool check(ADBG_Case_t *c, STACK_OF(X509) *trusted,
 	ret = true;
 out:
 	if (!ret)
-		osslerr();
+		ERR_print_errors_cb(osslerr_cb, NULL);
 	X509_VERIFY_PARAM_free(pm);
 	X509_STORE_free(store);
 	X509_STORE_CTX_free(csc);
@@ -253,7 +246,7 @@ static bool verify_cert(ADBG_Case_t *c, const char *ca, const char *mid,
 	ret = ADBG_EXPECT_TRUE(c, check(c, trusted, untrusted, crt));
 out:
 	if (!ret)
-		osslerr();
+		ERR_print_errors_cb(osslerr_cb, NULL);
 	X509_free(crt);
 	sk_X509_pop_free(untrusted, X509_free);
 	sk_X509_pop_free(trusted, X509_free);
