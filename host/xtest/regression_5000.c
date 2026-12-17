@@ -319,6 +319,15 @@ static void FinalizeContext_null(struct xtest_session *cs)
 	Do_ADBG_EndSubCase(cs->c, "FinalizeContext_null");
 }
 
+static void ReleaseSharedMemory_null(struct xtest_session *cs)
+{
+	Do_ADBG_BeginSubCase(cs->c, "ReleaseSharedMemory_null");
+	{
+		TEEC_ReleaseSharedMemory(NULL);
+	}
+	Do_ADBG_EndSubCase(cs->c, "ReleaseSharedMemory_null");
+}
+
 static void InitializeContext_NotExistingTEE(struct xtest_session *cs)
 {
 	Do_ADBG_BeginSubCase(cs->c, "InitializeContext_NotExistingTEE");
@@ -497,6 +506,8 @@ static void xtest_teec_TEE(ADBG_Case_t *c)
 	Allocate_Out(&connection);
 
 	FinalizeContext_null(&connection);
+
+	ReleaseSharedMemory_null(&connection);
 
 	InitializeContext_NotExistingTEE(&connection);
 
