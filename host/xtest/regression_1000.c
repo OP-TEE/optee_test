@@ -26,6 +26,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#if defined(CFG_TA_ZICFILP) && defined(__riscv)
+#include <ta_zicfilp_compat.h>
+#include <ta_zicfilp_test.h>
+#endif
 #include <ta_arm_bti.h>
 #include <ta_concurrent.h>
 #include <ta_create_fail_test.h>
@@ -4123,3 +4127,169 @@ out:
 }
 ADBG_CASE_DEFINE(regression, 1048, xtest_tee_test_1048,
 		 "Test stack canaries");
+
+#if defined(CFG_TA_ZICFILP) && defined(__riscv)
+static const TEEC_UUID zicfilp_test_ta_uuid = TA_ZICFILP_TEST_UUID;
+static const TEEC_UUID zicfilp_compat_test_ta_uuid = TA_ZICFILP_COMPAT_UUID;
+
+static void zicfilp_invoke_positive(ADBG_Case_t *c,
+				    const TEEC_UUID *uuid, uint32_t cmd,
+				    uint32_t expected)
+{
+	TEEC_Session session = { };
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	uint32_t ret_orig = 0;
+
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_OUTPUT, TEEC_NONE,
+					 TEEC_NONE, TEEC_NONE);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+			xtest_teec_open_session(&session, uuid, NULL, &ret_orig)))
+		return;
+
+	if (ADBG_EXPECT_TEEC_SUCCESS(c,
+			TEEC_InvokeCommand(&session,
+				cmd, &op, &ret_orig)))
+		ADBG_EXPECT(c, expected, op.params[0].value.a);
+
+	TEEC_CloseSession(&session);
+}
+
+static void zicfilp_invoke_fault(ADBG_Case_t *c, uint32_t cmd)
+{
+	TEEC_Session session = { };
+	uint32_t ret_orig = 0;
+
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+			xtest_teec_open_session(&session, &zicfilp_test_ta_uuid,
+					NULL, &ret_orig)))
+		return;
+
+	ADBG_EXPECT_TEEC_RESULT(c, TEEC_ERROR_TARGET_DEAD,
+				TEEC_InvokeCommand(&session, cmd, NULL, &ret_orig));
+	ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TEE, ret_orig);
+	TEEC_CloseSession(&session);
+}
+
+static void zicfilp_invoke_late_load(ADBG_Case_t *c)
+{
+	TEEC_Session session = { };
+	uint32_t ret_orig = 0;
+
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+			xtest_teec_open_session(&session, &zicfilp_test_ta_uuid,
+					NULL, &ret_orig)))
+		return;
+
+	ADBG_EXPECT_TEEC_SUCCESS(c,
+			TEEC_InvokeCommand(&session,
+				TA_ZICFILP_CMD_LATE_UNMARKED_LIBRARY, NULL, &ret_orig));
+	TEEC_CloseSession(&session);
+}
+
+static void zicfilp_alternate_tas(ADBG_Case_t *c)
+{
+	TEEC_Session compat = { };
+	TEEC_Session guarded = { };
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+	uint32_t ret_orig = 0;
+	unsigned int n = 0;
+
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+			xtest_teec_open_session(&compat,
+					&zicfilp_compat_test_ta_uuid,
+					NULL, &ret_orig)))
+		return;
+
+	for (n = 0; n < 4; n++) {
+		if (!ADBG_EXPECT_TEEC_SUCCESS(c,
+				xtest_teec_open_session(&guarded,
+						&zicfilp_test_ta_uuid,
+						NULL, &ret_orig)))
+			break;
+
+		op = (TEEC_Operation)TEEC_OPERATION_INITIALIZER;
+		op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_OUTPUT, TEEC_NONE,
+						 TEEC_NONE, TEEC_NONE);
+		if (ADBG_EXPECT_TEEC_SUCCESS(c,
+				TEEC_InvokeCommand(&guarded,
+					TA_ZICFILP_CMD_INDIRECT_CALL,
+					&op, &ret_orig)))
+			ADBG_EXPECT(c, 42, op.params[0].value.a);
+
+		op = (TEEC_Operation)TEEC_OPERATION_INITIALIZER;
+		op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_OUTPUT, TEEC_NONE,
+						 TEEC_NONE, TEEC_NONE);
+		if (ADBG_EXPECT_TEEC_SUCCESS(c,
+				TEEC_InvokeCommand(&compat,
+					TA_ZICFILP_COMPAT_CMD_INDIRECT_CALL,
+					&op, &ret_orig)))
+			ADBG_EXPECT(c, 17, op.params[0].value.a);
+
+		ret_orig = 0;
+		ADBG_EXPECT_TEEC_RESULT(c, TEEC_ERROR_TARGET_DEAD,
+				TEEC_InvokeCommand(&guarded,
+					TA_ZICFILP_CMD_NON_LPAD,
+					NULL, &ret_orig));
+		ADBG_EXPECT_TEEC_ERROR_ORIGIN(c, TEEC_ORIGIN_TEE, ret_orig);
+		TEEC_CloseSession(&guarded);
+	}
+
+	TEEC_CloseSession(&compat);
+}
+
+static void xtest_tee_test_1049(ADBG_Case_t *c)
+{
+	Do_ADBG_BeginSubCase(c, "protected indirect call");
+	zicfilp_invoke_positive(c, &zicfilp_test_ta_uuid,
+				TA_ZICFILP_CMD_INDIRECT_CALL, 42);
+	Do_ADBG_EndSubCase(c, "protected indirect call");
+
+	Do_ADBG_BeginSubCase(c, "non-LPAD target kills the TA");
+	zicfilp_invoke_fault(c, TA_ZICFILP_CMD_NON_LPAD);
+	Do_ADBG_EndSubCase(c, "non-LPAD target kills the TA");
+
+	/* A new TA instance must still run after the previous one was killed. */
+	Do_ADBG_BeginSubCase(c, "OP-TEE remains operational");
+	zicfilp_invoke_positive(c, &zicfilp_test_ta_uuid,
+				TA_ZICFILP_CMD_INDIRECT_CALL, 42);
+	Do_ADBG_EndSubCase(c, "OP-TEE remains operational");
+
+	/* A newly opened TA has not used the FPU before this CFI violation. */
+	Do_ADBG_BeginSubCase(c, "non-LPAD target with FPU off");
+	zicfilp_invoke_fault(c, TA_ZICFILP_CMD_NON_LPAD_FPU_OFF);
+	Do_ADBG_EndSubCase(c, "non-LPAD target with FPU off");
+
+	Do_ADBG_BeginSubCase(c, "TA without CFI property is unguarded");
+	zicfilp_invoke_positive(c, &zicfilp_compat_test_ta_uuid,
+				TA_ZICFILP_COMPAT_CMD_INDIRECT_CALL, 17);
+	Do_ADBG_EndSubCase(c, "TA without CFI property is unguarded");
+
+	Do_ADBG_BeginSubCase(c, "unmarked library is rejected at dlopen");
+	zicfilp_invoke_late_load(c);
+	Do_ADBG_EndSubCase(c, "unmarked library is rejected at dlopen");
+
+	Do_ADBG_BeginSubCase(c, "landing-pad enforcement across TA switches");
+	zicfilp_alternate_tas(c);
+	Do_ADBG_EndSubCase(c, "landing-pad enforcement across TA switches");
+
+	Do_ADBG_BeginSubCase(c, "guarded TA after unguarded TA call");
+	zicfilp_invoke_fault(c, TA_ZICFILP_CMD_FAULT_AFTER_COMPAT);
+	Do_ADBG_EndSubCase(c, "guarded TA after unguarded TA call");
+
+	Do_ADBG_BeginSubCase(c, "unguarded TA after guarded TA call");
+	zicfilp_invoke_positive(c, &zicfilp_compat_test_ta_uuid,
+				TA_ZICFILP_COMPAT_CMD_AFTER_GUARDED, 17);
+	Do_ADBG_EndSubCase(c, "unguarded TA after guarded TA call");
+
+	Do_ADBG_BeginSubCase(c, "guarded TA after RPC wait");
+	zicfilp_invoke_fault(c, TA_ZICFILP_CMD_FAULT_AFTER_WAIT);
+	Do_ADBG_EndSubCase(c, "guarded TA after RPC wait");
+
+	Do_ADBG_BeginSubCase(c, "unguarded TA after RPC wait");
+	zicfilp_invoke_positive(c, &zicfilp_compat_test_ta_uuid,
+				TA_ZICFILP_COMPAT_CMD_AFTER_WAIT, 17);
+	Do_ADBG_EndSubCase(c, "unguarded TA after RPC wait");
+}
+ADBG_CASE_DEFINE(regression, 1049, xtest_tee_test_1049,
+		 "Test RISC-V Zicfilp landing pads");
+#endif /* CFG_TA_ZICFILP && __riscv */
