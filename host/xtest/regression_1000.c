@@ -3898,11 +3898,11 @@ static void xtest_tee_test_1099(ADBG_Case_t *c)
 	ADBG_EXPECT_TEEC_SUCCESS(c, res);
 	Do_ADBG_EndSubCase(c, "Controller registration");
 
-	Do_ADBG_BeginSubCase(c, "Channel request and release");
+	Do_ADBG_BeginSubCase(c, "Channel acquisition and release");
 	ADBG_EXPECT_TEEC_SUCCESS(c, mbox_invoke(&session,
 						PTA_MBOX_TEST_CHANNEL,
 						&ret_orig));
-	Do_ADBG_EndSubCase(c, "Channel request and release");
+	Do_ADBG_EndSubCase(c, "Channel acquisition and release");
 
 	Do_ADBG_BeginSubCase(c, "Synchronous send and receive");
 	ADBG_EXPECT_TEEC_SUCCESS(c, mbox_invoke(&session, PTA_MBOX_TEST_SYNC,
