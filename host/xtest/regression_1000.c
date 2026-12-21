@@ -4123,3 +4123,58 @@ out:
 }
 ADBG_CASE_DEFINE(regression, 1048, xtest_tee_test_1048,
 		 "Test stack canaries");
+
+static TEEC_Result mbox_invoke(TEEC_Session *session, uint32_t test,
+			       uint32_t *ret_orig)
+{
+	TEEC_Operation op = TEEC_OPERATION_INITIALIZER;
+
+	op.paramTypes = TEEC_PARAM_TYPES(TEEC_VALUE_INPUT, TEEC_NONE,
+					 TEEC_NONE, TEEC_NONE);
+	op.params[0].value.a = test;
+
+	return TEEC_InvokeCommand(session, PTA_INVOKE_TESTS_CMD_MBOX_TESTS,
+				  &op, ret_orig);
+}
+
+static void xtest_tee_test_1099(ADBG_Case_t *c)
+{
+	TEEC_Result res = TEEC_ERROR_GENERIC;
+	TEEC_Session session = { };
+	uint32_t ret_orig = 0;
+
+	/* Pseudo TA is optional: warn and nicely exit if not found */
+	res = xtest_teec_open_session(&session, &pta_invoke_tests_ta_uuid, NULL,
+				      &ret_orig);
+	if (res == TEEC_ERROR_ITEM_NOT_FOUND) {
+		Do_ADBG_Log(" - 1099 -   skip test, pseudo TA not found");
+		return;
+	}
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
+
+	Do_ADBG_BeginSubCase(c, "Controller registration");
+	res = mbox_invoke(&session, PTA_MBOX_TEST_REGISTER, &ret_orig);
+	if (res == TEEC_ERROR_NOT_SUPPORTED) {
+		Do_ADBG_Log(" - 1099 -   skip test, mailbox not embedded");
+		Do_ADBG_EndSubCase(c, "Controller registration");
+		TEEC_CloseSession(&session);
+		return;
+	}
+	ADBG_EXPECT_TEEC_SUCCESS(c, res);
+	Do_ADBG_EndSubCase(c, "Controller registration");
+
+	Do_ADBG_BeginSubCase(c, "Channel acquisition and release");
+	ADBG_EXPECT_TEEC_SUCCESS(c, mbox_invoke(&session,
+						PTA_MBOX_TEST_CHANNEL,
+						&ret_orig));
+	Do_ADBG_EndSubCase(c, "Channel acquisition and release");
+
+	Do_ADBG_BeginSubCase(c, "Synchronous send and receive");
+	ADBG_EXPECT_TEEC_SUCCESS(c, mbox_invoke(&session, PTA_MBOX_TEST_SYNC,
+						&ret_orig));
+	Do_ADBG_EndSubCase(c, "Synchronous send and receive");
+
+	TEEC_CloseSession(&session);
+}
+ADBG_CASE_DEFINE(regression, 1099, xtest_tee_test_1099, "Test Core Mailbox");
