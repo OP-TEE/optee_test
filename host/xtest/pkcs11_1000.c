@@ -10853,11 +10853,11 @@ static uint8_t *rsa_race_alloc_output(ADBG_Case_t *c)
 	memset(output, 0, shm.size);
 
 	res = TEEC_InitializeContext(NULL, &ctx);
-	if (!ADBG_EXPECT_TEEC_SUCCESS(c, (int)res))
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
 		goto out;
 	shm.buffer = output;
 	res = TEEC_RegisterSharedMemory(&ctx, &shm);
-	if (!ADBG_EXPECT_TEEC_SUCCESS(c, (int)res)) {
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res)) {
 		TEEC_FinalizeContext(&ctx);
 		goto out;
 	}
