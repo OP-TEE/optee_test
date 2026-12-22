@@ -10,9 +10,9 @@ if(NOT THREADS_FOUND)
 	message(FATAL_ERROR "Threads not found")
 endif()
 
-find_package(OpenSSL)
+find_package(OpenSSL 3.5)
 if(OPENSSL_FOUND)
-	add_compile_options(-DOPENSSL_FOUND=1 -DOPENSSL_API_COMPAT=10100)
+	add_compile_options(-DOPENSSL_FOUND=1 -DOPENSSL_API_COMPAT=30500)
 	set (OPENSSL_PRIVATE_LINK OpenSSL::Crypto)
 endif()
 

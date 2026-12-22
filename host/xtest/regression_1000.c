@@ -12,6 +12,10 @@
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
 #include <openssl/sha.h>
+#ifndef OPENSSL_IS_BORINGSSL
+#include <openssl/core_names.h>
+#include <openssl/param_build.h>
+#endif
 #endif
 #include <pta_attestation.h>
 #include <pta_invoke_tests.h>
@@ -2795,7 +2799,7 @@ ADBG_CASE_DEFINE(regression, 1036, xtest_tee_test_1036,
 #define ATT_MAX_KEYSZ 4096
 
 #ifdef OPENSSL_FOUND
-static RSA *att_key;
+static EVP_PKEY *att_key;
 static size_t att_key_size;  /* Actual key size (modulus size) in bytes */
 
 /*
@@ -2805,58 +2809,134 @@ static size_t att_key_size;  /* Actual key size (modulus size) in bytes */
 static void check_signature(ADBG_Case_t *c, uint8_t *nonce, size_t nonce_size,
 			    uint8_t *buf)
 {
-	unsigned char digest[SHA256_DIGEST_LENGTH] = { };
+	unsigned char digest[EVP_MAX_MD_SIZE] = { };
 	unsigned char *sig = buf + SHA256_DIGEST_LENGTH;
 	unsigned char *ta_hash = buf;
-	uint8_t decr[ATT_MAX_KEYSZ / 8] = { };
-	SHA256_CTX ctx = { };
+	EVP_PKEY_CTX *pctx = NULL;
+	EVP_MD_CTX *mctx = NULL;
+	unsigned int digest_len = 0;
 	int salt_len = 32; /* Hard-coded in the PTA */
 	int st = 0;
 
 	if (!ADBG_EXPECT_NOT_NULL(c, att_key))
 		return;
 
-	SHA256_Init(&ctx);
-	SHA256_Update(&ctx, nonce, nonce_size);
-	SHA256_Update(&ctx, ta_hash, SHA256_DIGEST_LENGTH);
-	SHA256_Final(digest, &ctx);
+	mctx = EVP_MD_CTX_new();
+	if (!ADBG_EXPECT_NOT_NULL(c, mctx))
+		return;
+	st = EVP_DigestInit_ex(mctx, EVP_sha256(), NULL);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	st = EVP_DigestUpdate(mctx, nonce, nonce_size);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	st = EVP_DigestUpdate(mctx, ta_hash, SHA256_DIGEST_LENGTH);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	st = EVP_DigestFinal_ex(mctx, digest, &digest_len);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
 
-	st = RSA_public_decrypt(att_key_size, sig, decr, att_key,
-				RSA_NO_PADDING);
-	ADBG_EXPECT_COMPARE_SIGNED(c, st, >, 0);
-	st = RSA_verify_PKCS1_PSS_mgf1(att_key, digest, EVP_sha256(),
-				       EVP_sha256(), decr, salt_len);
-	ADBG_EXPECT_COMPARE_SIGNED(c, st, >, 0);
+	pctx = EVP_PKEY_CTX_new(att_key, NULL);
+	if (!ADBG_EXPECT_NOT_NULL(c, pctx))
+		goto out;
+	st = EVP_PKEY_verify_init(pctx);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	st = EVP_PKEY_CTX_set_rsa_padding(pctx, RSA_PKCS1_PSS_PADDING);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, >, 0))
+		goto out;
+	st = EVP_PKEY_CTX_set_signature_md(pctx, EVP_sha256());
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, >, 0))
+		goto out;
+	st = EVP_PKEY_CTX_set_rsa_mgf1_md(pctx, EVP_sha256());
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, >, 0))
+		goto out;
+	st = EVP_PKEY_CTX_set_rsa_pss_saltlen(pctx, salt_len);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, >, 0))
+		goto out;
+	st = EVP_PKEY_verify(pctx, sig, att_key_size, digest, digest_len);
+	ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1);
+out:
+	EVP_PKEY_CTX_free(pctx);
+	EVP_MD_CTX_free(mctx);
 }
 
 static void free_att_key(void)
 {
-	RSA_free(att_key);
+	EVP_PKEY_free(att_key);
 	att_key = NULL;
 }
 
-#if OPENSSL_VERSION_NUMBER < 0x10100000L
-static int RSA_set0_key(RSA *r, BIGNUM *n, BIGNUM *e, BIGNUM *d)
+/**
+ * rsa_pub_key() - An RSA public key from its modulus and public exponent
+ * @c:	The test case
+ * @n:	The modulus
+ * @e:	The public exponent
+ *
+ * The key is made with EVP_PKEY_fromdata(), or with RSA_new_public_key()
+ * with BoringSSL, which has no EVP_PKEY_fromdata().
+ *
+ * Return: The key, or NULL on error
+ */
+#ifdef OPENSSL_IS_BORINGSSL
+static EVP_PKEY *rsa_pub_key(ADBG_Case_t *c, const BIGNUM *n, const BIGNUM *e)
 {
-	if ((r->n == NULL && n == NULL) || (r->e == NULL && e == NULL))
-		return 0;
+	EVP_PKEY *pkey = NULL;
+	EVP_PKEY *ret = NULL;
+	RSA *rsa = NULL;
+	int st = 0;
 
-	if (n != NULL) {
-		BN_free(r->n);
-		r->n = n;
-	}
+	rsa = RSA_new_public_key(n, e);
+	if (!ADBG_EXPECT_NOT_NULL(c, rsa))
+		return NULL;
+	pkey = EVP_PKEY_new();
+	if (!ADBG_EXPECT_NOT_NULL(c, pkey))
+		goto out;
+	st = EVP_PKEY_set1_RSA(pkey, rsa);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	ret = pkey;
+	pkey = NULL;
+out:
+	EVP_PKEY_free(pkey);
+	RSA_free(rsa);
+	return ret;
+}
+#else
+static EVP_PKEY *rsa_pub_key(ADBG_Case_t *c, const BIGNUM *n, const BIGNUM *e)
+{
+	OSSL_PARAM_BLD *bld = NULL;
+	OSSL_PARAM *params = NULL;
+	EVP_PKEY_CTX *ctx = NULL;
+	EVP_PKEY *pkey = NULL;
+	int st = 0;
 
-	if (e != NULL) {
-		BN_free(r->e);
-		r->e = e;
-	}
-
-	if (d != NULL) {
-		BN_free(r->d);
-		r->d = d;
-	}
-
-	return 1;
+	bld = OSSL_PARAM_BLD_new();
+	if (!ADBG_EXPECT_NOT_NULL(c, bld))
+		return NULL;
+	st = OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, n);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	st = OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, e);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	params = OSSL_PARAM_BLD_to_param(bld);
+	if (!ADBG_EXPECT_NOT_NULL(c, params))
+		goto out;
+	ctx = EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);
+	if (!ADBG_EXPECT_NOT_NULL(c, ctx))
+		goto out;
+	st = EVP_PKEY_fromdata_init(ctx);
+	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1))
+		goto out;
+	st = EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_PUBLIC_KEY, params);
+	ADBG_EXPECT_COMPARE_SIGNED(c, st, ==, 1);
+out:
+	EVP_PKEY_CTX_free(ctx);
+	OSSL_PARAM_free(params);
+	OSSL_PARAM_BLD_free(bld);
+	return pkey;
 }
 #endif
 
@@ -2865,26 +2945,20 @@ static void set_att_key(ADBG_Case_t *c, uint8_t *e, size_t e_sz, uint8_t *n,
 {
 	BIGNUM *bn_e = NULL;
 	BIGNUM *bn_n = NULL;
-	int st = 0;
 
 	att_key_size = n_sz;
-	att_key = RSA_new();
-	if (!ADBG_EXPECT_NOT_NULL(c, att_key))
-		return;
 
 	bn_e = BN_bin2bn(e, e_sz, NULL);
 	if (!ADBG_EXPECT_NOT_NULL(c, bn_e))
-		goto err;
+		return;
 	bn_n = BN_bin2bn(n, n_sz, NULL);
 	if (!ADBG_EXPECT_NOT_NULL(c, bn_n))
-		goto err;
+		goto out;
 
-	st = RSA_set0_key(att_key, bn_n, bn_e, BN_new());
-	if (!ADBG_EXPECT_COMPARE_SIGNED(c, st, !=, 0))
-		goto err;
-	return;
-err:
-	free_att_key();
+	att_key = rsa_pub_key(c, bn_n, bn_e);
+out:
+	BN_free(bn_n);
+	BN_free(bn_e);
 }
 #else
 #define check_signature(...)
