@@ -2001,11 +2001,14 @@ ADBG_CASE_DEFINE(regression, 1023, xtest_tee_test_1023,
 #ifdef CFG_CORE_TPM_EVENT_LOG
 static void xtest_tee_test_1024(ADBG_Case_t *c)
 {
+	TEEC_Result res = TEEC_ERROR_GENERIC;
 	TEEC_Session session = {};
 	uint32_t ret_orig = 0;
 
-	xtest_teec_open_session(&session, &tpm_log_test_ta_uuid,
-				NULL, &ret_orig);
+	res = xtest_teec_open_session(&session, &tpm_log_test_ta_uuid,
+				      NULL, &ret_orig);
+	if (!ADBG_EXPECT_TEEC_SUCCESS(c, res))
+		return;
 
 	Do_ADBG_BeginSubCase(c, "TPM test service invocation");
 	ADBG_EXPECT_TEEC_SUCCESS(c, TEEC_InvokeCommand(&session,
