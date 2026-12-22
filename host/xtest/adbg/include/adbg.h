@@ -96,7 +96,7 @@ typedef struct adbg_suite_def {
 #define ADBG_ENUM_TABLE_DEFINE_END(Name) , { 0, NULL } }
 
 typedef struct {
-	int Value;
+	int64_t Value;
 	const char *const Name_p;
 } ADBG_EnumEntry_t;
 
@@ -158,8 +158,8 @@ ADBG_ENUM_TABLE_DECLARE(Boolean);
 					     Val2), #Val1, #Compar, #Val2)
 
 bool Do_ADBG_Expect(ADBG_Case_t *const Case_p, const char *const FileName_p,
-		    const int LineNumber, const int Expected, const int Got,
-		    const char *const GotVarName_p,
+		    const int LineNumber, const int64_t Expected,
+		    const int64_t Got, const char *const GotVarName_p,
 		    const ADBG_EnumTable_t *const EnumTable_p);
 
 bool Do_ADBG_ExpectNot(ADBG_Case_t *const Case_p, const char *const FileName_p,
@@ -213,7 +213,7 @@ bool Do_ADBG_ExpectComparePointer(ADBG_Case_t *const Case_p,
 				  const char *const ComparStr_p,
 				  const char *const Value2Str_p);
 
-const char *Do_ADBG_GetEnumName(const int Value,
+const char *Do_ADBG_GetEnumName(const int64_t Value,
 				const ADBG_EnumTable_t *const EnumTable_p);
 
 /**

@@ -31,7 +31,7 @@ ADBG_ENUM_TABLE_DEFINE_END(Boolean);
 * 5. Definition of external functions
 *************************************************************************/
 const char *Do_ADBG_GetEnumName(
-	const int Value,
+	const int64_t Value,
 	const ADBG_EnumTable_t *const EnumTable_p
 	)
 {

@@ -6,6 +6,8 @@
 /*************************************************************************
  * 1. Includes
  ************************************************************************/
+#include <inttypes.h>
+
 #include "adbg_int.h"
 
 /*************************************************************************
@@ -33,8 +35,8 @@ bool Do_ADBG_Expect(
 	ADBG_Case_t *const Case_p,
 	const char *const FileName_p,
 	const int LineNumber,
-	const int Expected,
-	const int Got,
+	const int64_t Expected,
+	const int64_t Got,
 	const char *const GotVarName_p,
 	const ADBG_EnumTable_t *const EnumTable_p
 	)
@@ -43,8 +45,8 @@ bool Do_ADBG_Expect(
 		return true;
 
 	if (EnumTable_p != NULL) {
-		Do_ADBG_Log("%s:%d: %s has an unexpected value: 0x%x = %s, "
-			    "expected 0x%x = %s",
+		Do_ADBG_Log("%s:%d: %s has an unexpected value: %" PRId64
+			    " = %s, expected %" PRId64 " = %s",
 			    ADBG_GetFileBase(FileName_p), LineNumber,
 			    GotVarName_p,
 			    Got, Do_ADBG_GetEnumName(Got, EnumTable_p),
@@ -52,7 +54,8 @@ bool Do_ADBG_Expect(
 			    Do_ADBG_GetEnumName(Expected, EnumTable_p));
 	} else {
 		Do_ADBG_Log(
-			"%s:%d: %s has an unexpected value: 0x%x, expected 0x%x",
+			"%s:%d: %s has an unexpected value: %" PRId64
+			", expected %" PRId64,
 			ADBG_GetFileBase(FileName_p), LineNumber,
 			GotVarName_p, Got, Expected);
 	}
