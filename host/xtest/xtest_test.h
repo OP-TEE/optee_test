@@ -144,6 +144,7 @@ extern const TEEC_UUID large_ta_uuid;
 extern const TEEC_UUID bti_test_ta_uuid;
 extern const TEEC_UUID subkey1_ta_uuid;
 extern const TEEC_UUID subkey2_ta_uuid;
+extern const TEEC_UUID rollback_ta_uuid;
 extern char *xtest_tee_name;
 extern char *xtest_progname;
 
