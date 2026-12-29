@@ -69,6 +69,11 @@ TEE_Result ta_entry_restrict_object_usage(uint32_t param_type,
 TEE_Result ta_entry_get_object_usage(uint32_t param_type,
 				    TEE_Param params[4]);
 
+TEE_Result ta_entry_mask_panics(uint32_t param_type, TEE_Param params[4]);
+
+TEE_Result ta_entry_open_persistent_object(uint32_t param_type,
+					   TEE_Param params[4]);
+
 TEE_Result ta_entry_generate_key(uint32_t param_type, TEE_Param params[4]);
 
 TEE_Result ta_entry_asymmetric_encrypt(uint32_t param_type,
