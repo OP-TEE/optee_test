@@ -79,7 +79,8 @@ checkpatch-staging:
 install:
 	$(echo) '  INSTALL ${DESTDIR}${libdir}/optee_armtz'
 	$(q)mkdir -p ${DESTDIR}${libdir}/optee_armtz
-	$(q)find $(out-dir) -name \*.ta -exec cp {} ${DESTDIR}${libdir}/optee_armtz \;
+	$(q)find $(out-dir) \( -name \*.ta -o -name \*.ta.v1 \) \
+		-exec cp {} ${DESTDIR}${libdir}/optee_armtz \;
 	$(echo) '  INSTALL ${DESTDIR}${bindir}'
 	$(q)mkdir -p ${DESTDIR}${bindir}
 	$(q)cp $(out-dir)/xtest/xtest ${DESTDIR}${bindir}

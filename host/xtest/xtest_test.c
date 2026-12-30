@@ -13,6 +13,7 @@
 #include <ta_large.h>
 #include <ta_miss_test.h>
 #include <ta_os_test.h>
+#include <ta_rollback.h>
 #include <ta_rpc_test.h>
 #include <ta_sdp_basic.h>
 #include <ta_sims_keepalive_test.h>
@@ -206,3 +207,4 @@ const TEEC_UUID large_ta_uuid = TA_LARGE_UUID;
 const TEEC_UUID bti_test_ta_uuid = TA_BTI_UUID;
 const TEEC_UUID subkey1_ta_uuid = TA_SUBKEY1_UUID;
 const TEEC_UUID subkey2_ta_uuid = TA_SUBKEY2_UUID;
+const TEEC_UUID rollback_ta_uuid = TA_ROLLBACK_UUID;

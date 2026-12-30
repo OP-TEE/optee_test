@@ -34,7 +34,8 @@ TA_DIRS := create_fail_test \
 	   large \
 	   subkey1 \
 	   subkey2 \
-	   nil_uuid
+	   nil_uuid \
+	   rollback
 
 ifeq ($(CFG_SECURE_DATA_PATH),y)
 TA_DIRS += sdp_basic

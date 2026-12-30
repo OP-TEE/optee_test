@@ -11,6 +11,7 @@ target_include_directories(${PROJECT_NAME}
 	INTERFACE crypto_perf/include
 	INTERFACE enc_fs/include
 	INTERFACE os_test/include
+	INTERFACE rollback/include
 	INTERFACE rpc_test/include
 	INTERFACE sdp_basic/include
 	INTERFACE sims/include

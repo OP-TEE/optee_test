@@ -128,6 +128,7 @@ LOCAL_C_INCLUDES += $(LOCAL_PATH)/host/xtest \
 		$(LOCAL_PATH)/ta/sdp_basic/include \
 		$(LOCAL_PATH)/ta/tpm_log_test/include \
 		$(LOCAL_PATH)/ta/large/include \
+		$(LOCAL_PATH)/ta/rollback/include \
 		$(LOCAL_PATH)/ta/bti_test/include \
 		$(LOCAL_PATH)/ta/subkey1/include \
 		$(LOCAL_PATH)/ta/subkey2/include \
