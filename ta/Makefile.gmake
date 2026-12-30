@@ -36,6 +36,10 @@ TA_DIRS := create_fail_test \
 	   subkey2 \
 	   nil_uuid
 
+ifeq ($(CFG_CORE_TPM_EVENT_LOG),y)
+TA_DIRS += tpm_log_test
+endif
+
 ifeq ($(CFG_SECURE_DATA_PATH),y)
 TA_DIRS += sdp_basic
 endif

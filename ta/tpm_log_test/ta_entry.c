@@ -53,7 +53,8 @@ static TEE_Result test_with_right_parameters(void)
 
 	if (invoke_system_pta(PTA_SYSTEM_GET_TPM_EVENT_LOG,
 			      param_types, params) == TEE_SUCCESS) {
-		DMSG("Received %i bytes of event log", params[0].memref.size);
+		DMSG("Received %zu bytes of event log",
+		     (size_t)params[0].memref.size);
 		DMSG("Parsing the event log header:");
 
 		memcpy(&field, &buf[0], sizeof(uint32_t));
